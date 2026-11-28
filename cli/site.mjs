@@ -1,6 +1,6 @@
 // The Node shell around the core: files, the image library, the network, gzip.
 // The golden set (photographs, scene models, stored depth) lives in a checkout of the g3rry.com repository, which this
-// project only ever reads. Point G3RRY_SITE at it if it is not at the default place.
+// project only ever reads. By default it is looked for next to this repository (../g3rry.com); set G3RRY_SITE otherwise.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
@@ -13,7 +13,7 @@ import { namedAnchors, groundAnchors, inRegion } from '../core/scene.js';
 import { decodeCloud, lidarAnchors } from '../core/lidar.js';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const site = path.resolve(process.env.G3RRY_SITE || 'D:/Claude/g3rry.com');
+export const site = path.resolve(process.env.G3RRY_SITE || path.join(root, '../g3rry.com'));
 export const MODEL = 'onnx-community/depth-anything-v2-small';
 // Working resolution of a stored map (long side), and the network's input (long side, a multiple of its 14 px patches).
 export const WORK = 1024, NET_LONG = 1022;

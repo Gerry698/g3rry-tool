@@ -1,0 +1,88 @@
+# tool.g3rry.com
+
+Photo tools that run entirely in the browser. A photograph is read with the File API, processed in the tab, and never
+uploaded: the site has no server that could receive one, and the page's Content-Security-Policy (`connect-src 'self'`)
+makes the browser refuse to send data anywhere else.
+
+在浏览器里处理你自己的照片的一组工具。照片只在标签页里处理，不上传；站点没有接收照片的服务器，页面的内容安全策略
+（`connect-src 'self'`）让浏览器拒绝把数据发往别处。界面有中文和英文。
+
+| | Tool | What it answers |
+| --- | --- | --- |
+| F | Check-up 照片体检 | What does this file give away (location, time, serial numbers, an embedded thumbnail)? Download a copy with all of it removed, without recompressing the picture. |
+| A | Aperture 换个光圈 | How would this picture look at another f-number or on another sensor size? |
+| B | Measure 照片量距 | How far is that, how tall is this? Readings come with a range, from a few anchors you mark. |
+| C | Time 时间核对 | Is the time this file claims consistent with the sun or the shadows in it? How far off was the camera's clock? Correct a whole batch. |
+
+The depth in A and B comes from [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small)
+(Apache-2.0), run by transformers.js on WebGPU, or on WebAssembly where WebGPU is missing. The fitting code was
+extracted from the depth pipeline of the Phantom lab on [g3rry.com](https://g3rry.com/phantom/).
+
+## Layout
+
+```
+core/      pure functions, shared by the browser and Node: no DOM, no files, no image library
+  fit.js       relative depth -> metric depth: robust affine fit, monotone 12-knot curve, edge-aware correction, edge snapping
+  scene.js     a scene model (anchors, ground plane) -> the samples the fit consumes
+  codec.js     the 12-bit log-depth file format
+  measure.js   the measuring tool: anchors from marks, ranges from refits, what a reading may claim
+  optics.js    thin-lens blur in 35 mm-equivalent terms
+  exif.js      read metadata (JPEG, PNG, WebP); clean it out losslessly; shift EXIF dates in place
+  sun.js       NOAA solar position; times at a given altitude
+  shadow.js    the sun's altitude from the sun itself or from a shadow, with uncertainty
+  zone.js, files.js, camera.js, lidar.js
+src/       the page: vanilla ES modules, no framework, no bundler
+cli/       Node shell around the core: the golden set, gates, model comparison
+scripts/   build, local preview, release check
+test/      unit tests (node --test)
+```
+
+## Commands
+
+```
+npm install
+npm run dev        # build + serve http://127.0.0.1:4173/ and rebuild on change
+npm test           # unit tests
+npm run build      # dist/ (fetches the model weights once, verified by SHA-256)
+npm run check      # verifies the build: policy, references, pinned weights
+```
+
+The build takes the inference runtime from `node_modules` and the weights from `.models/` (or from Hugging Face at a
+pinned revision when absent). Nothing but this repository's own files and those two are published.
+
+## What was measured
+
+These need the photographs of g3rry.com checked out next to this repository (`../g3rry.com`, or wherever `G3RRY_SITE` points);
+the photographs themselves are not part of this repository.
+
+- `npm run golden` — the 18 photographs of the Phantom lab, developed again by the extracted core, are **byte-identical**
+  to the depth files the site ships. Any change to `core/fit.js` must keep this.
+- `node cli/models.mjs` — half-precision weights against full precision on the same 18: relative depth correlates at
+  1.00000 (lowest 0.99997), metric depth after the fit differs by a median 0.08% (worst photograph 0.36%). The 8-bit
+  quantised weights differ by a median 1.1% (worst photograph 10.7%; 50% at the smaller input), so they are not shipped.
+  In Chrome on the development machine, at 518 px: WebGPU fp16 about 0.09 s, WebAssembly fp16 1.8 s, WebAssembly q8 1.3 s.
+- `node cli/gate-time.mjs` — from the sun in one photograph (its centre found automatically, the horizon from the scene
+  model) the time tool finds 20:18:15 where the site's hand analysis says 20:17, and a camera clock 51.5 minutes behind
+  where the notes say 50.
+- `node cli/gate-measure.mjs` — the five photographs covered by a LiDAR survey, measured with at most four anchors and
+  never the survey. **The bar set for this tool (median error at most 20% and the range holding for 80% of surveyed
+  cells, per photograph) is not met.** With few anchors the network's relative depth cannot place things that lie beyond
+  the farthest anchor or on surfaces no anchor touches. The tool therefore gives a figure only where its anchors reach
+  and a range or a bound elsewhere; on these five photographs that is 12% of the surveyed cells (median error 24%,
+  range holding for 67%), while 75% of all cells fall inside the wider range the tool reports. One constant of the
+  range (`BEND` in `core/measure.js`) was measured on the same five photographs, so those coverage figures are not an
+  independent test.
+
+Not measured: the aperture tool against real pairs of photographs taken at two apertures; anything on a phone.
+
+## Working values that are not measurements
+
+The measuring tool offers sizes most people can name. They are shown in the interface and can be changed. Door height
+(2.0 m) sits between the common standards (1981 mm and 2040 mm in the UK, 2032 mm in the US). The adult height
+(1.7 m), car length and height (4.5 m, 1.5 m), storey height (3 m) and the lens heights (1.6 m at eye level, 1.3 m at
+the chest) are round figures for a typical case and were not checked against a source.
+
+## Licence
+
+The code in this repository is under the MIT licence (see `LICENSE`). Third-party components keep their own:
+see `static/licenses.txt`.

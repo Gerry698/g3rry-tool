@@ -36,11 +36,11 @@ async function webgpu() {
 // `want` is a diagnostic override from the page's address (?device=wasm&dtype=fp16), for comparing engines.
 async function load(want = {}) {
   const gpu = want.device === 'wasm' ? null : await webgpu(), weights = config.weights;
-  // What to try, best first. Half-precision weights need the GPU's shader-f16 feature; without it, or without WebGPU,
-  // the network runs in WebAssembly on the processor.
+  // What to try, best first. On the GPU, half-precision weights need the shader-f16 feature; without it, or without
+  // WebGPU, the same weights run in WebAssembly on the processor (measured: about 1.8 s at 518 px, against 0.1 s on a GPU).
   const plans = [];
   if (gpu && gpu.f16 && weights.fp16) plans.push({ device: 'webgpu', dtype: 'fp16' });
-  plans.push({ device: 'wasm', dtype: weights.q8 ? 'q8' : 'fp16' });
+  plans.push({ device: 'wasm', dtype: weights.fp16 ? 'fp16' : 'q8' });
   if (want.dtype && weights[want.dtype]) for (const plan of plans) plan.dtype = want.dtype;
   const flavour = plans[0].device === 'webgpu' ? '.asyncify' : '', wasmUrl = config.vendor + 'ort-wasm-simd-threaded' + flavour + '.wasm';
   const sizes = { runtime: config.wasmBytes[flavour || 'plain'], model: weights[plans[0].dtype].bytes };

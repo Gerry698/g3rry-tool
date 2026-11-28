@@ -25,9 +25,9 @@ h1, h2, h3, p { margin: 0; }
 
 main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 20px; padding: 20px; align-items: start; max-width: 1640px; width: 100%; margin: 0 auto; }
 .stage { position: sticky; top: 64px; min-width: 0; }
-.viewer { position: relative; background: #0c0a09; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; min-height: 320px; display: grid; place-items: center; touch-action: none; }
+.viewer { position: relative; background: #0c0a09; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; min-height: 320px; display: grid; place-items: center; }
 .viewer canvas { display: block; grid-area: 1 / 1; }
-.viewer #overlay { position: relative; z-index: 2; cursor: crosshair; }
+.viewer #overlay { position: relative; z-index: 2; cursor: crosshair; touch-action: none; }
 .viewer.empty canvas { visibility: hidden; position: absolute; }
 .drop { grid-area: 1 / 1; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 48px 28px; width: 100%; min-height: 420px; cursor: pointer; border: 1.5px dashed var(--line); border-radius: 11px; margin: -1px; transition: border-color .15s, background .15s; }
 .viewer.empty .drop { display: flex; }
@@ -85,10 +85,12 @@ select { max-width: 100%; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: var(--raised); color: var(--accent); }
 .list { display: flex; flex-direction: column; gap: 6px; }
-.item { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 6px 8px; background: var(--raised); border-radius: 8px; font-size: 13.5px; }
+.item { display: grid; grid-template-columns: 12px minmax(0, 1fr) minmax(0, auto) auto; align-items: center; gap: 8px; padding: 6px 8px; background: var(--raised); border-radius: 8px; font-size: 13.5px; }
 .item .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .item .sub { color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
 .item.flag { outline: 1px solid var(--warn); }
+.item select { max-width: 150px; }
+.item input[type="number"] { width: 78px; }
 .next { display: grid; gap: 8px; }
 .next a { display: grid; grid-template-columns: 28px 1fr; gap: 2px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; color: var(--text); }
 .next a:hover { border-color: var(--accent); }
