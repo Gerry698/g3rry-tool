@@ -1,0 +1,51 @@
+// Unit tests for the core that need no photographs and no network. The behavioural gate is `npm run golden`.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { lens, groundPlane } from '../core/camera.js';
+import { fitAffine, isotonicDecreasing, solve, balance, fitScene, medianAt } from '../core/fit.js';
+import { pack, unpack, quantise, depthRange } from '../core/codec.js';
+
+test('codec round-trips to within one 12-bit step', () => {
+  const width = 40, height = 30, logZ = Float32Array.from({ length: width * height }, (_, i) => Math.log(2 + (i % 97) * 3.1));
+  const { near, nearest } = depthRange(logZ), far = 400;
+  const { head, q, logZ: back } = unpack(pack(logZ, width, height, near, far, nearest, 12));
+  assert.deepEqual([head.width, head.height, head.subject], [width, height, 12]);
+  assert.deepEqual(Array.from(q), Array.from(quantise(logZ, near, far)));
+  const step = (Math.log(head.far) - Math.log(head.near)) / 4095;
+  for (let i = 0; i < back.length; i++) assert.ok(Math.abs(back[i] - logZ[i]) < step, 'pixel ' + i);
+});
+
+test('affine fit recovers scale and offset of inverse depth', () => {
+  const a = .013, b = .002, anchors = [.5, 2, 5, 9, 20, 40].map(d => ({ d, z: 1 / (a * d + b), kind: 'point' }));
+  const fit = fitAffine(balance(anchors));
+  assert.ok(Math.abs(fit.a - a) < 1e-6 && Math.abs(fit.b - b) < 1e-6, JSON.stringify(fit));
+});
+
+test('isotonic regression returns the closest non-increasing sequence', () => {
+  assert.deepEqual(isotonicDecreasing([5, 3, 4, 1]), [5, 3.5, 3.5, 1]);
+  assert.deepEqual(isotonicDecreasing([1, 2, 3]), [2, 2, 2]);
+});
+
+test('linear solve', () => {
+  const x = solve([new Float64Array([2, 1]), new Float64Array([1, 3])], new Float64Array([5, 10]));
+  assert.ok(Math.abs(x[0] - 1) < 1e-12 && Math.abs(x[1] - 3) < 1e-12);
+});
+
+test('ground plane: a level camera 1.6 m up sees the ground 16 m out one tenth of the way to tan = 1', () => {
+  const width = 1000, height = 667, camera = lens(36, width, height), plane = groundPlane(camera, [.5, .5], 1.6, width, height);
+  // tan of the angle below the horizon is 1.6 / 16 = 0.1; tanY is 12 / 36, so that is 0.3 of the half-height below centre.
+  const y = height / 2 + .3 * height / 2 - .5;
+  assert.ok(Math.abs(plane(500, y) - 16) < 1e-6, String(plane(500, y)));
+  assert.equal(plane(500, 100), Infinity);
+});
+
+test('fit on a synthetic scene meets its anchors', () => {
+  const width = 96, height = 64, D = new Float32Array(width * height), rgb = new Float32Array(width * height * 3).fill(.5);
+  // Depth grows from 2 m at the bottom to 50 m at the top; relative depth is an exact affine function of 1/z.
+  const depth = y => 2 * Math.pow(25, 1 - y / (height - 1));
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) D[y * width + x] = 7 / depth(y) + .3;
+  const anchors = [10, 30, 55].map(y => ({ x: 48, y, z: depth(y), kind: 'point' }));
+  // Edge snapping is left out: on a 64 px image this gradient is a depth edge everywhere.
+  const { logZ } = fitScene({ D, rgb, width, height, anchors, far: 200, snap: false });
+  for (const y of [5, 20, 40, 60]) assert.ok(Math.abs(Math.exp(medianAt(logZ, width, height, 20, y)) / depth(y) - 1) < .05, 'row ' + y);
+});

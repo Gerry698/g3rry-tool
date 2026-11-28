@@ -1,0 +1,23 @@
+{
+  "name": "g3rry-tool",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Photo tools that run entirely in the browser: what a photo leaks, another aperture, distances, and shadow time checks.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "golden": "node cli/golden.mjs",
+    "depth": "node cli/depth.mjs"
+  },
+  "devDependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "sharp": "0.35.5"
+  }
+}
