@@ -7,7 +7,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WEIGHTS } from './build.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), dist = path.join(root, 'dist');
@@ -44,7 +44,7 @@ for (const file of files.filter(f => f.includes(path.sep + 'assets' + path.sep) 
 }
 ok.push('no script of ours names another origin');
 
-const config = (await import('file:///' + files.find(f => f.endsWith(path.join('src', 'config.js'))).replaceAll('\\', '/'))).default;
+const config = (await import(pathToFileURL(files.find(f => f.endsWith(path.join('src', 'config.js')))).href)).default;
 for (const [name, spec] of Object.entries(config.weights)) {
   const file = path.join(dist, spec.url), found = await sha256(file);
   if (found !== WEIGHTS[name].sha256) problems.push(name + ' weights do not match the pinned SHA-256');

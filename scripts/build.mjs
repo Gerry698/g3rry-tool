@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), dist = path.join(root, 'dist');
 const ORIGIN = 'https://tool.g3rry.com';
@@ -113,4 +113,4 @@ export async function build({ clean = true } = {}) {
   return config;
 }
 
-if (import.meta.url === new URL('file:///' + process.argv[1].replaceAll('\\', '/')).href) await build();
+if (import.meta.url === pathToFileURL(process.argv[1]).href) await build();

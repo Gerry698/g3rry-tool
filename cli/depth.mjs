@@ -5,6 +5,7 @@
 import { writeFile, mkdir } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { root, loadSite, develop } from './site.mjs';
 import { residuals } from '../core/fit.js';
 import { depthRange, pack } from '../core/codec.js';
@@ -25,7 +26,7 @@ export function report(result, encoded) {
     'depth p5/p50/p95 ' + [.05, .5, .95].map(q => Math.exp(encoded.sorted[Math.floor(q * encoded.sorted.length)]).toFixed(1)).join('/') + ' m'].join(' ');
 }
 
-if (import.meta.url === new URL('file:///' + process.argv[1].replaceAll('\\', '/')).href) {
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2), at = args.indexOf('--out');
   const out = path.resolve(at >= 0 ? args.splice(at, 2)[1] : path.join(root, '.cache/scenes'));
   const data = await loadSite();
