@@ -6,9 +6,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 process.env.DEV = '1';
+// The preview ships both precisions so the engines can be compared (?device=wasm&dtype=q8).
+process.env.SHIP_WEIGHTS ||= 'fp16,q8';
 const { build } = await import('./build.mjs');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), dist = path.join(root, 'dist');
 const port = +(process.env.PORT || 4173);
+process.env.TEST_PHOTOS ||= path.join(root, '.cache/fixtures');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json',
   '.wasm': 'application/wasm', '.onnx': 'application/octet-stream', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain; charset=utf-8', '.bin': 'application/octet-stream', '.webmanifest': 'application/manifest+json' };
 
@@ -21,8 +24,11 @@ for (const dir of ['src', 'core', 'static']) {
 http.createServer((request, response) => {
   let pathname = decodeURIComponent(new URL(request.url, 'http://x').pathname);
   if (pathname.endsWith('/')) pathname += 'index.html';
-  const file = path.join(dist, pathname);
-  if (!file.startsWith(dist)) { response.writeHead(403); return response.end(); }
+  // Development only: test photographs from outside the site (TEST_PHOTOS is a directory), so the page can be driven
+  // with real files without putting any in the build.
+  const outside = pathname.startsWith('/__photo/') && process.env.TEST_PHOTOS;
+  const file = outside ? path.join(path.resolve(process.env.TEST_PHOTOS), path.basename(pathname)) : path.join(dist, pathname);
+  if (!outside && !file.startsWith(dist)) { response.writeHead(403); return response.end(); }
   try {
     const info = statSync(file);
     if (info.isDirectory()) { response.writeHead(302, { location: pathname + '/' }); return response.end(); }

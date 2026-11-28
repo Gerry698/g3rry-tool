@@ -68,12 +68,12 @@ export async function build({ clean = true } = {}) {
   for (const flavour of ['.asyncify', '']) for (const ext of ['.mjs', '.wasm'])
     await copyLarge(path.join(root, 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded' + flavour + ext), path.join(dist, vendor, 'ort-wasm-simd-threaded' + flavour + ext));
   // Model: two small configuration files kept in this repository, and the weights.
-  const modelDir = path.join(dist, 'models', MODEL.id);
+  const modelRoot = 'models/' + MODEL.revision.slice(0, 8) + '/', modelDir = path.join(dist, modelRoot, MODEL.id);
   for (const file of ['config.json', 'preprocessor_config.json']) await copy(path.join(root, 'model', file), path.join(modelDir, file));
   const shipped = {};
   for (const name of SHIP) {
     await copyLarge(await weights(name), path.join(modelDir, 'onnx', WEIGHTS[name].file));
-    shipped[name] = { url: '/models/' + MODEL.id + '/onnx/' + WEIGHTS[name].file, bytes: WEIGHTS[name].bytes };
+    shipped[name] = { url: '/' + modelRoot + MODEL.id + '/onnx/' + WEIGHTS[name].file, bytes: WEIGHTS[name].bytes };
   }
   const wasmBytes = {};
   for (const flavour of ['.asyncify', '']) wasmBytes[flavour || 'plain'] = (await stat(path.join(dist, vendor, 'ort-wasm-simd-threaded' + flavour + '.wasm'))).size;
@@ -84,7 +84,7 @@ export async function build({ clean = true } = {}) {
   for (const file of sources) digest.update(path.relative(root, file).replaceAll('\\', '/')).update(await readFile(file));
   digest.update(JSON.stringify({ vendor, shipped, MODEL }));
   const version = digest.digest('hex').slice(0, 12), assets = 'assets/' + version + '/';
-  const config = { version, origin: ORIGIN, vendor: '/' + vendor, modelId: MODEL.id, modelRevision: MODEL.revision, modelPath: '/models/', weights: shipped, wasmBytes, transformers, ort };
+  const config = { version, origin: ORIGIN, vendor: '/' + vendor, modelId: MODEL.id, modelRevision: MODEL.revision, modelPath: '/' + modelRoot, weights: shipped, wasmBytes, transformers, ort };
   const pages = [];
   for (const file of sources) {
     const relative = path.relative(root, file).replaceAll('\\', '/');
@@ -104,7 +104,7 @@ export async function build({ clean = true } = {}) {
     pages.push(name);
   }
   // The service worker lists the application shell so the tools open without a connection.
-  const shell = ['/', ...(await walk(path.join(dist, assets))).map(file => '/' + path.relative(dist, file).replaceAll('\\', '/'))];
+  const shell = ['/', '/land.bin', '/icon.svg', ...['transformers.min.js', 'ort-wasm-simd-threaded.asyncify.mjs', 'ort-wasm-simd-threaded.mjs'].map(file => '/' + vendor + file), ...(await walk(path.join(dist, assets))).map(file => '/' + path.relative(dist, file).replaceAll('\\', '/'))];
   await writeFile(path.join(dist, 'sw.js'), fill(await readFile(path.join(root, 'src/sw.js'), 'utf8')).replace('"{{SHELL}}"', JSON.stringify(shell)));
   for (const file of await readdir(path.join(root, 'static')).catch(() => [])) await copy(path.join(root, 'static', file), path.join(dist, file));
   await writeFile(path.join(dist, 'CNAME'), new URL(ORIGIN).hostname + '\n');

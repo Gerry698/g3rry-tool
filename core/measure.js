@@ -10,6 +10,10 @@ import { groundAnchors } from './scene.js';
 // adult of average stature is about 1.5 to 1.65 m; a camera held at the chest sits about 0.3 m lower.
 export const LENS_HEIGHTS = { standing: 1.6, chest: 1.3, seated: 1.1, low: .3 };
 
+// Things whose size most people can name, in metres. Working values the visitor sees and can change, not measurements:
+// doors are 1.98 to 2.04 m in the common UK and US standards; the others are round figures for a typical case.
+export const PRESETS = { adult: 1.7, door: 2, carLength: 4.5, carHeight: 1.5, storey: 3 };
+
 // Depth along the optical axis of something `size` metres long that spans from a to b (fractions of the frame),
 // assumed to lie parallel to the sensor (a standing person, a door seen roughly square-on).
 export function distanceFromSize(camera, a, b, size) {
@@ -165,17 +169,17 @@ export function readAt(result, u, v) {
 }
 
 // The straight-line distance between two readings, with the range their own ranges imply.
-// sameDepth: treat both ends as lying at the depth found midway between them (the size of one upright thing), instead
-// of each at its own depth (the gap between two things).
+// sameDepth: treat both ends as lying at the depth of the first point (the size of one upright thing, measured from
+// where it stands), instead of each at its own depth (the gap between two things).
 export function between(result, a, b, sameDepth = false) {
-  const { camera } = result, mid = readAt(result, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-  const ra = sameDepth ? mid : readAt(result, a[0], a[1]), rb = sameDepth ? mid : readAt(result, b[0], b[1]);
+  const { camera } = result, ra = readAt(result, a[0], a[1]), rb = sameDepth ? ra : readAt(result, b[0], b[1]);
   const length = (za, zb) => { const p = position(camera, a[0], a[1], za), q = position(camera, b[0], b[1], zb); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
   const value = length(ra.z, rb.z);
-  if (!Number.isFinite(ra.lo)) return { value, lo: NaN, hi: NaN };
+  const firm = ra.firm && rb.firm;
+  if (!Number.isFinite(ra.lo)) return { value, lo: NaN, hi: NaN, firm: false, ends: [ra, rb] };
   // The two ends share most of their error (the scale of the whole model), so they move together.
   const candidates = sameDepth ? [length(ra.lo, rb.lo), length(ra.hi, rb.hi)] : [length(ra.lo, rb.lo), length(ra.hi, rb.hi), length(ra.lo, rb.hi), length(ra.hi, rb.lo)];
-  return { value, lo: Math.min(value, ...candidates), hi: Math.max(value, ...candidates) };
+  return { value, lo: Math.min(value, ...candidates), hi: Math.max(value, ...candidates), firm, ends: [ra, rb] };
 }
 
 // Round distances for contour lines: 1, 2, 5, 10, 20, 50, ... covering the model's range.

@@ -1,0 +1,48 @@
+// The page's side of the depth worker: one worker, started the first time a tool needs depth, and the latest
+// photograph's results kept so switching tools does not run the network again.
+let worker = null, sequence = 0;
+const waiting = new Map(), progressListeners = new Set(), notes = [];
+let current = { key: null, depth: null, inverse: null };
+
+function start() {
+  if (worker) return;
+  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  worker.onmessage = ({ data }) => {
+    if (data.type === 'progress') { for (const listener of progressListeners) listener(data.loaded, data.total); return; }
+    if (data.type === 'note') { notes.push(data.text); console.warn(data.text); return; }
+    const entry = waiting.get(data.id);
+    if (!entry) return;
+    waiting.delete(data.id);
+    data.error ? entry.reject(new Error(data.error)) : entry.resolve(data.result);
+  };
+  worker.onerror = event => { for (const entry of waiting.values()) entry.reject(new Error(event.message || 'worker failed')); waiting.clear(); worker = null; };
+}
+function call(type, payload, transfer) {
+  start();
+  return new Promise((resolve, reject) => { const id = ++sequence; waiting.set(id, { resolve, reject }); worker.postMessage({ id, type, payload }, transfer || []); });
+}
+
+export const onProgress = listener => { progressListeners.add(listener); return () => progressListeners.delete(listener); };
+export const engineNotes = () => notes;
+
+// Relative depth for a photograph (runs the network once per photograph). -> { ms, device, dtype, net }
+export function depthFor(photo) {
+  if (current.key !== photo.key) {
+    const query = new URLSearchParams(location.search), want = { device: query.get('device'), dtype: query.get('dtype') };
+    current = { key: photo.key, inverse: null, depth: call('depth', { key: photo.key, width: photo.work.width, height: photo.work.height, rgba: photo.work.rgba, netLong: +query.get('net') || undefined, want }) };
+    current.depth.catch(() => { if (current.key === photo.key) current = { key: null, depth: null, inverse: null }; });
+  }
+  return current.depth;
+}
+// Edge-snapped inverse depth for the blur renderer. -> { inv, width, height }
+export async function inverseFor(photo) {
+  await depthFor(photo);
+  if (!current.inverse) current.inverse = call('inverse', { key: photo.key });
+  return current.inverse;
+}
+export const benchFor = (photo, netLong, runs) => call('bench', { key: photo.key, netLong, runs });
+// The metric fit for the measuring tool.
+export async function fitFor(photo, args) {
+  await depthFor(photo);
+  return call('fit', { key: photo.key, ...args });
+}

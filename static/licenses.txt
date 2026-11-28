@@ -1,0 +1,28 @@
+tool.g3rry.com: third-party components
+
+Depth Anything V2 Small (model weights)
+  https://huggingface.co/onnx-community/depth-anything-v2-small
+  Lihe Yang, Bingyi Kang, Zilong Huang, Zhen Zhao, Xiaogang Xu, Jiashi Feng, Hengshuang Zhao.
+  "Depth Anything V2", 2024. Apache License 2.0.
+  Served unmodified (half-precision ONNX export) from /models/.
+
+transformers.js (@huggingface/transformers)
+  https://github.com/huggingface/transformers.js
+  Apache License 2.0. Served unmodified from /vendor/.
+
+ONNX Runtime Web (onnxruntime-web)
+  https://github.com/microsoft/onnxruntime
+  Copyright (c) Microsoft Corporation. MIT License. Served unmodified from /vendor/.
+
+Natural Earth (land mask of the small world map)
+  https://www.naturalearthdata.com/
+  Public domain.
+
+Solar position
+  The algorithm follows the NOAA Global Monitoring Laboratory solar calculator
+  (https://gml.noaa.gov/grad/solcalc/), after Jean Meeus, "Astronomical Algorithms".
+
+Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+MIT License: https://opensource.org/license/mit
+
+The site's own code: https://github.com/Gerry698/g3rry-tool (MIT License).
