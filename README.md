@@ -88,8 +88,10 @@ the photographs themselves are not part of this repository.
 - `node cli/bench-oracle.mjs`, `node cli/diag-measure.mjs` — how much a depth network could give with a perfect
   calibration (best two-parameter fit, best monotone curve), by distance. Used to compare candidate networks
   (`cli/run-model.mjs`): on DIODE outdoor the shipped Depth Anything V2 Small is within 6–7% up to 40 m, 20% at
-  40–100 m and 63% beyond; MoGe-2 ViT-S is better from 5 m outward (3.5–4% up to 40 m, 14% at 40–100 m) but three times
-  the download, and no small model is better on the kilometre-range photographs.
+  40–100 m and 63% beyond; MoGe-2 ViT-S is better from 5 m outward (3.5–4% up to 40 m, 14% at 40–100 m), and no
+  small model is better on the kilometre-range photographs. Inside the tool, with three anchors, that advantage nearly
+  vanishes (median error 4.7% with either; only at 40–100 m 4.3% against 7.0%), for three times the download, so the
+  network was not changed.
 - `node cli/gate-aperture.mjs` — the aperture tool against real pairs: seven scenes of the RealBokeh dataset
   (CC BY-NC-SA, used locally, not redistributed) photographed at f/11 and f/2.8 from a tripod. The f/11 frame goes
   through the page's own renderer and is compared with the real f/2.8 frame, block by block, as the blur that best
