@@ -10,7 +10,7 @@
 import path from 'node:path';
 import { site, loadSite, loadPhoto, network, develop } from './site.mjs';
 import { resample, medianAt } from '../core/fit.js';
-import { measure, readAt } from '../core/measure.js';
+import { measure, readAt, FIRM } from '../core/measure.js';
 
 const args = process.argv.slice(2), option = (name, fallback) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : fallback; };
 const dtype = option('dtype', 'fp32'), netLong = +option('net', 1022), limit = +option('anchors', 4);
@@ -61,4 +61,4 @@ for (const id of ids) {
     '| all cells: error median ' + (quantile(errors, .5) * 100).toFixed(1) + '%, coverage ' + pct(covered, cells), '| ' + Math.round(ms) + ' ms');
 }
 console.log('Pooled: ' + all.cells + ' cells, firm readings on ' + (all.firm / all.cells * 100).toFixed(1) + '%: error median ' + (quantile(all.errors, .5) * 100).toFixed(1) + '%, coverage ' + (all.firmCovered / all.firm * 100).toFixed(1) + '%; all cells coverage ' + (all.covered / all.cells * 100).toFixed(1) + '%');
-console.log('Suggested bar: median error at most 20% and coverage at least 80%, per photograph. "firm" = readings the tool shows with a central figure (range within x/÷ 2.5).');
+console.log('Suggested bar: median error at most 20% and coverage at least 80%, per photograph. "firm" = readings the tool shows with a central figure (range within x/÷ ' + FIRM + ').');

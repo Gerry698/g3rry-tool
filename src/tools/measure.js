@@ -22,18 +22,18 @@ function adopt(photo) {
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const measured = () => state.actions.filter(a => a.type !== 'sky').length;
 
-// "≈ 18 m (15–22 m)", or a range, or a bound: what a reading is allowed to claim.
+// "≈ 18 m (15–22 m)" where the range is tight enough for the figure to mean something, otherwise the range alone.
 function describe(reading) {
   if (!state.result || state.result.status !== 'ok') return t('measure.noscale');
   if (reading.atFar) return t('measure.atfar');
-  if (reading.where === 'beyond') return t('measure.beyond', { z: metres(reading.bound) });
-  if (reading.where === 'before') return t('measure.before', { z: metres(reading.bound) });
+  // A range wider than four times either way says nothing worth reading out.
+  if (!reading.firm && reading.half > Math.log(4)) return t('measure.unknown');
   if (!reading.firm) return t('measure.rough', { lo: metres(reading.lo), hi: metres(reading.hi) });
   return '≈ ' + metres(reading.z) + ' (' + metres(reading.lo) + ' – ' + metres(reading.hi) + ')';
 }
 function describeSpan(span) {
   if (!state.result || state.result.status !== 'ok') return t('measure.noscale');
-  if (!span.firm) return span.ends.some(e => e.where !== 'inside') ? t('measure.span.outside') : t('measure.rough', { lo: metres(span.lo), hi: metres(span.hi) });
+  if (!span.firm) return t('measure.rough', { lo: metres(span.lo), hi: metres(span.hi) });
   return '≈ ' + metres(span.value) + ' (' + metres(span.lo) + ' – ' + metres(span.hi) + ')';
 }
 

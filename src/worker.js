@@ -118,7 +118,7 @@ function fit({ key, focal35, actions, far }) {
   const { width, height, rgb, D } = photos.get(key), started = performance.now();
   const result = measure({ D, rgb, width, height, focal35, actions, far });
   const { camera, D: _, ...plain } = result;
-  return [{ ...plain, D: D.slice(), ms: Math.round(performance.now() - started) }, [result.logZ, result.spread, result.reach].filter(Boolean).map(a => a.buffer)];
+  return [{ ...plain, D: D.slice(), ms: Math.round(performance.now() - started) }, [result.logZ.buffer]];
 }
 
 const actions = { load: async want => { if (!loading) loading = load(want); return loading; }, depth, inverse, fit, bench };

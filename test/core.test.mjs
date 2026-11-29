@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lens, groundPlane } from '../core/camera.js';
+import { measure, readAt, buildAnchors, GROUND_REACH } from '../core/measure.js';
 import { fitAffine, isotonicDecreasing, solve, balance, fitScene, medianAt } from '../core/fit.js';
 import { pack, unpack, quantise, depthRange } from '../core/codec.js';
 
@@ -61,4 +62,25 @@ test('lens: equivalence is by the diagonal, pixels are square', () => {
   // Held upright, the sides swap.
   const upright = lens(26, 3000, 4000);
   assert.ok(Math.abs(upright.tanX - phone.tanY) < 1e-12 && Math.abs(upright.tanY - phone.tanX) < 1e-12);
+});
+
+test('measuring: a figure near the anchors, a range far from them, and the truth inside both', () => {
+  // A scene whose distance grows from 2 m at the bottom row to 60 m at the top, seen by a perfect network. (Tall
+  // enough that the slope is gentle per pixel: edge snapping must not mistake it for a depth edge.)
+  const width = 96, height = 320, depth = y => 2 * Math.pow(30, 1 - y / (height - 1));
+  const D = new Float32Array(width * height), rgb = new Float32Array(width * height * 3).fill(.5);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) D[y * width + x] = 3 / depth(y);
+  const row = z => (1 - Math.log(z / 2) / Math.log(30)) * (height - 1);
+  const actions = [3, 6, 12].map(z => ({ type: 'distance', at: [.5, (row(z) + .5) / height], z }));
+  const result = measure({ D, rgb, width, height, focal35: 35, actions });
+  assert.equal(result.status, 'ok');
+  const near = readAt(result, .25, (row(6.5) + .5) / height), far = readAt(result, .25, (row(55) + .5) / height);
+  assert.ok(near.firm && Math.abs(near.z / 6.5 - 1) < .1 && near.lo < 6.5 && near.hi > 6.5, 'between the anchors: ' + near.z.toFixed(1));
+  assert.ok(!far.firm && far.lo < 55 && far.hi > 55, 'well beyond the farthest anchor: ' + far.lo.toFixed(0) + ' - ' + far.hi.toFixed(0));
+  assert.ok(far.half > near.half);
+});
+
+test('measuring: a ground plane is trusted near the feet, not toward the horizon', () => {
+  const { ground } = buildAnchors([{ type: 'ground', horizon: [.4, .4], height: 1.5 }], lens(26, 400, 300), 400, 300, 2000);
+  assert.ok(ground.length > 20 && Math.max(...ground.map(p => p.z)) <= GROUND_REACH * 1.5);
 });

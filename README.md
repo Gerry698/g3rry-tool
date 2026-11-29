@@ -25,7 +25,7 @@ core/      pure functions, shared by the browser and Node: no DOM, no files, no 
   fit.js       relative depth -> metric depth: robust affine fit, monotone 12-knot curve, edge-aware correction, edge snapping
   scene.js     a scene model (anchors, ground plane) -> the samples the fit consumes
   codec.js     the 12-bit log-depth file format
-  measure.js   the measuring tool: anchors from marks, ranges from refits, what a reading may claim
+  measure.js   the measuring tool: anchors from marks, two estimates joined by how far each can be trusted, a range per reading
   optics.js    thin-lens blur in 35 mm-equivalent terms
   exif.js      read metadata (JPEG, PNG, WebP); clean it out losslessly; shift EXIF dates in place
   sun.js       NOAA solar position; times at a given altitude
@@ -64,16 +64,41 @@ the photographs themselves are not part of this repository.
 - `node cli/gate-time.mjs` — from the sun in one photograph (its centre found automatically, the horizon from the scene
   model) the time tool finds 20:18:15 where the site's hand analysis says 20:17, and a camera clock 51.5 minutes behind
   where the notes say 50.
-- `node cli/gate-measure.mjs` — the five photographs covered by a LiDAR survey, measured with at most four anchors and
-  never the survey. **The bar set for this tool (median error at most 20% and the range holding for 80% of surveyed
-  cells, per photograph) is not met.** With few anchors the network's relative depth cannot place things that lie beyond
-  the farthest anchor or on surfaces no anchor touches. The tool therefore gives a figure only where its anchors reach
-  and a range or a bound elsewhere; on these five photographs that is 12% of the surveyed cells (median error 24%,
-  range holding for 67%), while 75% of all cells fall inside the wider range the tool reports. One constant of the
-  range (`BEND` in `core/measure.js`) was measured on the same five photographs, so those coverage figures are not an
-  independent test.
+- `node cli/bench-measure.mjs` — the measuring tool against laser ground truth it was not built on: the
+  [DIODE](https://diode-dataset.org) validation scans (MIT licence; unpack `val.tar.gz` under `.cache/diode`). Anchors
+  are placed where a person could tap, each with the true distance spoiled by 5%, and the tool is read at 1,500 random
+  spots on surfaces per image (depth edges and twigs against the sky are left out: there the scanner's "truth" is wider
+  than the thing in the photograph). A reading is *firm* when the tool shows a figure, which it does when its range is
+  within ×/÷ 1.6. Outdoors, 75 images, with 2 / 3 / 4 anchors: firm on 89 / 94 / 94% of readings, median error
+  5.5 / 4.7 / 4.5% (80th percentile 12 / 10 / 9%), the truth inside the reported range 88 / 90 / 92% of the time.
+  Indoors, 41 images, 3 anchors: firm 98%, error 4.6%, range holding 91%. It weakens with distance: at 40–100 m (3 anchors)
+  the median error is 7% and the range holds 80% of the time; past 100 m no figure is given, only a range, and the
+  estimate inside it is typically 70% off.
+  The constants of the range (`CURVE`, `CARRY` in `core/measure.js`) were fitted on half of the outdoor images; the
+  other half gives the same figures, and the indoor scans were never used for fitting.
+- `node cli/gate-measure.mjs` — the five photographs of the Phantom lab that a LiDAR survey covers (distances of
+  40 m to 3 km), measured with at most four anchors and never the survey; none of the constants above was chosen on
+  them. Bar: per photograph, median error of firm readings at most 20% and the range holding for 80%.
+  Met on three (firm share / median error / range holding): p12 38% / 4.5% / 92%, p17 48% / 8.6% / 93%,
+  p18 100% / 5.2% / 88%. p16 gives a figure on 7% of cells, 5.9% off, but its range holds for 76%.
+  **p07 fails**: a night street where the depth network puts buildings 126 m away at the relative depth of ground 26 m
+  away; the tool gives a figure on 30% of cells and is 78% off. Nothing the anchors say can reveal that, and DIODE shows
+  no general trend to correct for, so it is left as it is: at night, and for things many times farther than the
+  farthest anchor, do not trust a figure.
+- `node cli/bench-oracle.mjs`, `node cli/diag-measure.mjs` — how much a depth network could give with a perfect
+  calibration (best two-parameter fit, best monotone curve), by distance. Used to compare candidate networks
+  (`cli/run-model.mjs`): on DIODE outdoor the shipped Depth Anything V2 Small is within 6–7% up to 40 m, 20% at
+  40–100 m and 63% beyond; MoGe-2 ViT-S is better from 5 m outward (3.5–4% up to 40 m, 14% at 40–100 m) but three times
+  the download, and no small model is better on the kilometre-range photographs.
+- `node cli/gate-aperture.mjs` — the aperture tool against real pairs: seven scenes of the RealBokeh dataset
+  (CC BY-NC-SA, used locally, not redistributed) photographed at f/11 and f/2.8 from a tripod. The f/11 frame goes
+  through the page's own renderer and is compared with the real f/2.8 frame, block by block, as the blur that best
+  turns one into the other. Where the lens blurred, the simulation's blur is 1.0 to 1.5 times the lens's in five
+  scenes (right for a far background behind a near subject, too strong on surfaces receding through the middle
+  distance); 2.4 times in one scene whose recorded focus distance is in doubt; and one scene fails outright: the focus
+  is on a twig the depth map does not see, so everything is blurred.
 
-Not measured: the aperture tool against real pairs of photographs taken at two apertures; anything on a phone.
+Not measured: anything on a phone; Firefox and Safari.
 
 ## Working values that are not measurements
 
