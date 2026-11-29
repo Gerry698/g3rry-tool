@@ -263,7 +263,10 @@ export function focal35(exif) {
   if (exif.focal35) return { value: exif.focal35, from: 'exif' };
   if (exif.focal && exif.focalPlaneXRes && exif.pixelWidth) {
     const unit = { 2: 25.4, 3: 10, 4: 1, 5: .001 }[exif.focalPlaneUnit] || 25.4, sensorW = exif.pixelWidth / exif.focalPlaneXRes * unit;
-    if (sensorW > 2 && sensorW < 70) return { value: +(exif.focal * 36 / sensorW).toFixed(1), from: 'sensor', sensorWidth: +sensorW.toFixed(2) };
+    // Equivalence is by the diagonal (43.27 mm on the 36 x 24 mm frame); the sensor's diagonal follows from its width
+    // and the frame's shape. Without the pixel height the frame is taken as 3:2, where width and diagonal agree.
+    const shape = exif.pixelHeight ? Math.hypot(exif.pixelWidth, exif.pixelHeight) / exif.pixelWidth : Math.hypot(36, 24) / 36;
+    if (sensorW > 2 && sensorW < 70) return { value: +(exif.focal * Math.hypot(36, 24) / (sensorW * shape)).toFixed(1), from: 'sensor', sensorWidth: +sensorW.toFixed(2) };
   }
   return null;
 }

@@ -49,3 +49,16 @@ test('fit on a synthetic scene meets its anchors', () => {
   const { logZ } = fitScene({ D, rgb, width, height, anchors, far: 200, snap: false });
   for (const y of [5, 20, 40, 60]) assert.ok(Math.abs(Math.exp(medianAt(logZ, width, height, 20, y)) / depth(y) - 1) < .05, 'row ' + y);
 });
+
+test('lens: equivalence is by the diagonal, pixels are square', () => {
+  // A 3:2 frame is the 36 x 24 mm frame itself.
+  const full = lens(50, 3000, 2000);
+  assert.ok(Math.abs(full.tanX - 18 / 50) < 1e-12 && Math.abs(full.tanY - 12 / 50) < 1e-12);
+  // A 4:3 phone frame at "26 mm": the same diagonal angle, and the vertical angle three quarters of the horizontal.
+  const phone = lens(26, 4000, 3000);
+  assert.ok(Math.abs(Math.hypot(phone.tanX, phone.tanY) - Math.hypot(18, 12) / 26) < 1e-9);
+  assert.ok(Math.abs(phone.tanY / phone.tanX - .75) < 1e-12);
+  // Held upright, the sides swap.
+  const upright = lens(26, 3000, 4000);
+  assert.ok(Math.abs(upright.tanX - phone.tanY) < 1e-12 && Math.abs(upright.tanY - phone.tanX) < 1e-12);
+});
