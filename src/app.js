@@ -81,4 +81,4 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' || location.h
   navigator.serviceWorker?.register('/sw.js').then(() => navigator.serviceWorker.ready).then(() => { const node = $('#offline'); node.dataset.i18n = 'foot.offline.yes'; node.textContent = t('foot.offline.yes'); }).catch(() => {});
 }
 // For tests driven from outside the page (and for the curious): the photograph can be handed in as a File.
-window.bench = { take, app, depth: () => import('./depth.js') };
+window.bench = { take, app, depth: () => import('./depth.js'), aperture: (settings, long) => aperture.drive(app, settings, long) };

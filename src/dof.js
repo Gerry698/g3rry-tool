@@ -178,7 +178,10 @@ export class DepthOfField {
     const drop = () => { if (this.target) { gl.deleteFramebuffer(this.target.fbo); gl.deleteTexture(this.target.texture); this.target = null; } this.pass = 0; };
     drop();
     canvas.width = width; canvas.height = height;
-    while (this.step(width, height)) if (this.pass % 4 === 0) await new Promise(requestAnimationFrame);
+    // Yield to the page every few passes. A hidden tab gets no animation frames, so a timer stands in: an export
+    // started before switching tabs still finishes.
+    const breathe = () => new Promise(resolve => { const timer = setTimeout(resolve, 120); requestAnimationFrame(() => { clearTimeout(timer); resolve(); }); });
+    while (this.step(width, height)) if (this.pass % 4 === 0) await breathe();
     this.show(width, height, {});
     const out = Object.assign(document.createElement('canvas'), { width, height });
     out.getContext('2d').drawImage(canvas, 0, 0);

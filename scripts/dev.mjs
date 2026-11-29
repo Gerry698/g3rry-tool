@@ -2,6 +2,7 @@
 // The server sets no headers a static host could not, so what works here works on GitHub Pages.
 import http from 'node:http';
 import { createReadStream, statSync, watch } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,6 +24,18 @@ for (const dir of ['src', 'core', 'static']) {
 
 http.createServer((request, response) => {
   let pathname = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+  // Development only: the page can hand a rendered picture back (PUT /__save/<name>), so results made by the real
+  // renderer can be compared with real photographs on disk. Files land in .cache/renders, nowhere else.
+  if (request.method === 'PUT' && pathname.startsWith('/__save/')) {
+    const chunks = []; let size = 0;
+    request.on('data', chunk => { size += chunk.length; if (size > 64 * 1048576) request.destroy(); else chunks.push(chunk); });
+    request.on('end', async () => {
+      const target = path.join(root, '.cache/renders', path.basename(pathname));
+      await mkdir(path.dirname(target), { recursive: true }); await writeFile(target, Buffer.concat(chunks));
+      response.writeHead(204); response.end();
+    });
+    return;
+  }
   if (pathname.endsWith('/')) pathname += 'index.html';
   // Development only: test photographs from outside the site (TEST_PHOTOS is a directory), so the page can be driven
   // with real files without putting any in the build.

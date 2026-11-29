@@ -37,6 +37,12 @@ function optics() {
   const added = Math.sqrt(Math.max(0, k1 * k1 - k0 * k0));
   return { crop, targetEq, sourceEq, inv, gain: added / focusInv, k1, k0, dof: depthOfField(state.focal35, targetEq, state.subject), nothing: k1 <= k0 };
 }
+// Hands the current settings to the renderer.
+function apply() {
+  const o = optics(), tiles = reachTiles(depth.inv, depth.width, depth.height, o.gain, o.inv, MAX_RADIUS);
+  renderer.setParams({ gain: o.gain, focus: o.inv, maxRadius: MAX_RADIUS, blades: state.blades, highlight: state.highlight }, tiles.tile, tiles.width, tiles.height);
+  return { o, tiles };
+}
 function sample([u, v]) {
   const { inv, width, height } = depth, x = Math.round(u * (width - 1)), y = Math.round(v * (height - 1)), values = [];
   for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < width && yy < height) values.push(inv[yy * width + xx]); }
@@ -52,8 +58,7 @@ export default {
     const out = { eq: h('output'), blur: h('output'), dof: h('output'), note: h('p', { class: 'note' }), stop: h('output'), subject: null };
     const refresh = () => {
       if (!depth || !renderer) return;
-      const o = optics(), tiles = reachTiles(depth.inv, depth.width, depth.height, o.gain, o.inv, MAX_RADIUS);
-      renderer.setParams({ gain: o.gain, focus: o.inv, maxRadius: MAX_RADIUS, blades: state.blades, highlight: state.highlight }, tiles.tile, tiles.width, tiles.height);
+      const { o, tiles } = apply();
       renderer.setView({ split: state.split });
       out.eq.textContent = 'ƒ/' + state.aperture + (o.crop !== 1 ? ' → ƒ/' + +o.targetEq.toFixed(1) + ' eq.' : '');
       out.blur.textContent = (tiles.largest * 2 * 100).toFixed(1) + '%';
@@ -160,5 +165,16 @@ export default {
       }
     })();
   },
-  leave(app) { alive = false; running++; app.viewer.onLayout = null; app.viewer.useGL(false); }
+  leave(app) { alive = false; running++; app.viewer.onLayout = null; app.viewer.useGL(false); },
+  // For tests driven from outside the page (window.bench.aperture): every setting at once, the finished picture back.
+  // settings: { focal35, sourceAperture, sourceCrop, aperture, format, subject, focus: [u, v], blades, highlight }
+  async drive(app, settings, long = 1600) {
+    for (let waited = 0; (!depth || !renderer || app.photo.key !== state.key) && waited < 600; waited++) await new Promise(resolve => setTimeout(resolve, 100));
+    if (!depth || !renderer) throw new Error('the depth model is not ready');
+    Object.assign(state, settings, { subjectTouched: true, split: 0 });
+    const { o, tiles } = apply(), k = Math.min(1, long / Math.max(app.photo.width, app.photo.height));
+    renderer.setView({ split: 0 });
+    const canvas = await renderer.render(Math.round(app.photo.width * k), Math.round(app.photo.height * k));
+    return { blob: await new Promise(resolve => canvas.toBlob(resolve, 'image/png')), optics: { gain: o.gain, focus: o.inv, k1: o.k1, k0: o.k0, largest: tiles.largest }, width: canvas.width, height: canvas.height };
+  }
 };
