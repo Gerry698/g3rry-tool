@@ -83,14 +83,14 @@ function solve() {
 
 function paint(ctx, view) {
   const X = view.x, Y = view.y, m = state.marks;
-  line(ctx, 0, Y(state.horizon[0]), view.width, Y(state.horizon[1]), '#86c592', 2);
-  dot(ctx, 14, Y(state.horizon[0]), '#86c592', 7); dot(ctx, view.width - 14, Y(state.horizon[1]), '#86c592', 7);
-  label(ctx, t('time.horizon'), view.width * .5, Y((state.horizon[0] + state.horizon[1]) / 2) + 30, '#86c592');
-  if (state.evidence === 'sun' && m.sun) { dot(ctx, X(m.sun[0]), Y(m.sun[1]), '#f2a33a', 9); label(ctx, t('time.mark.sun'), X(m.sun[0]), Y(m.sun[1]), '#f2a33a'); }
+  line(ctx, 0, Y(state.horizon[0]), view.width, Y(state.horizon[1]), '#94c29f', 2);
+  dot(ctx, 14, Y(state.horizon[0]), '#94c29f', 7); dot(ctx, view.width - 14, Y(state.horizon[1]), '#94c29f', 7);
+  label(ctx, t('time.horizon'), view.width * .5, Y((state.horizon[0] + state.horizon[1]) / 2) + 30, '#94c29f');
+  if (state.evidence === 'sun' && m.sun) { dot(ctx, X(m.sun[0]), Y(m.sun[1]), '#ffcf7d', 9); label(ctx, t('time.mark.sun'), X(m.sun[0]), Y(m.sun[1]), '#ffcf7d'); }
   if (state.evidence === 'shadow') {
-    if (m.base && m.top) line(ctx, X(m.base[0]), Y(m.base[1]), X(m.top[0]), Y(m.top[1]), '#f2a33a', 2.5);
-    if (m.base && m.tip) line(ctx, X(m.base[0]), Y(m.base[1]), X(m.tip[0]), Y(m.tip[1]), '#7fb4d6', 2.5);
-    for (const [name, colour] of [['base', '#fff'], ['top', '#f2a33a'], ['tip', '#7fb4d6']]) if (m[name]) { dot(ctx, X(m[name][0]), Y(m[name][1]), colour, 5); label(ctx, t('time.mark.' + name), X(m[name][0]), Y(m[name][1]), colour); }
+    if (m.base && m.top) line(ctx, X(m.base[0]), Y(m.base[1]), X(m.top[0]), Y(m.top[1]), '#ffcf7d', 2.5);
+    if (m.base && m.tip) line(ctx, X(m.base[0]), Y(m.base[1]), X(m.tip[0]), Y(m.tip[1]), '#86b3cf', 2.5);
+    for (const [name, colour] of [['base', '#fff'], ['top', '#ffcf7d'], ['tip', '#86b3cf']]) if (m[name]) { dot(ctx, X(m[name][0]), Y(m[name][1]), colour, 5); label(ctx, t('time.mark.' + name), X(m[name][0]), Y(m[name][1]), colour); }
   }
 }
 const handlers = {

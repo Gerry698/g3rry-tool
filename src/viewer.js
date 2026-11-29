@@ -65,23 +65,23 @@ export class Viewer {
 }
 
 // Drawing helpers for overlays: marks that stay readable on any photograph (light stroke over a dark halo).
-export function stroke(ctx, path, colour = '#f2a33a', width = 2) {
+export function stroke(ctx, path, colour = '#ffcf7d', width = 2) {
   ctx.lineJoin = ctx.lineCap = 'round';
   ctx.strokeStyle = 'rgba(0, 0, 0, .65)'; ctx.lineWidth = width + 2.5; ctx.stroke(path);
   ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.stroke(path);
 }
 export function line(ctx, x0, y0, x1, y1, colour, width) { const p = new Path2D(); p.moveTo(x0, y0); p.lineTo(x1, y1); stroke(ctx, p, colour, width); }
-export function dot(ctx, x, y, colour = '#f2a33a', radius = 5) {
+export function dot(ctx, x, y, colour = '#ffcf7d', radius = 5) {
   const p = new Path2D(); p.arc(x, y, radius, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(0, 0, 0, .65)'; ctx.fill(p); stroke(ctx, p, colour, 2);
 }
-export function label(ctx, text, x, y, colour = '#ece4d6') {
+export function label(ctx, text, x, y, colour = '#eee9df') {
   ctx.font = '600 12.5px ui-monospace, Menlo, Consolas, monospace';
   const lines = String(text).split('\n'), width = Math.max(...lines.map(l => ctx.measureText(l).width)) + 12, height = lines.length * 16 + 6;
   const view = ctx.canvas.getBoundingClientRect();
   const left = Math.max(4, Math.min(view.width - width - 4, x + 10)), top = Math.max(4, Math.min(view.height - height - 4, y - height - 8));
-  ctx.fillStyle = 'rgba(12, 10, 9, .86)';
-  ctx.beginPath(); ctx.roundRect(left, top, width, height, 6); ctx.fill();
+  ctx.fillStyle = 'rgba(5, 6, 7, .86)';
+  ctx.beginPath(); ctx.roundRect(left, top, width, height, 2); ctx.fill();
   ctx.fillStyle = colour; ctx.textBaseline = 'top';
   lines.forEach((l, i) => ctx.fillText(l, left + 6, top + 4 + i * 16));
 }

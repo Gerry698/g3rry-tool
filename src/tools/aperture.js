@@ -132,13 +132,15 @@ export default {
         h('div', { class: 'buttons' }, hold, h('button', { class: 'primary', type: 'button', i18n: 'aperture.export', onclick: exportJpeg }), h('button', { type: 'button', i18n: 'aperture.exportDepth', onclick: exportDepth }))),
       h('div', { class: 'card' }, h('h3', { i18n: 'aperture.limits.title' }), h('p', { class: 'note', i18n: 'aperture.limits' })));
 
-    viewer.setTool((ctx, view) => { if (depth) dot(ctx, view.x(state.focus[0]), view.y(state.focus[1]), '#f2a33a', 7); },
+    viewer.setTool((ctx, view) => { if (depth) dot(ctx, view.x(state.focus[0]), view.y(state.focus[1]), '#ffcf7d', 7); },
       { down: p => { state.focus = [Math.max(0, Math.min(1, p.u)), Math.max(0, Math.min(1, p.v))]; refresh(); } });
 
     (async () => {
       try {
         app.say(t('depth.working'));
         const info = await app.withModel(() => depthFor(photo));
+        // Another photograph was opened meanwhile: asking again for this one would restart the network on it.
+        if (!alive || app.photo !== photo) return;
         const inverse = await inverseFor(photo);
         if (!alive || app.photo !== photo) return;
         depth = inverse;
@@ -152,6 +154,7 @@ export default {
         app.say(t('depth.done', { device: info.device === 'webgpu' ? 'WebGPU' : 'WebAssembly', ms: info.ms, passes: PASSES }));
         refresh();
       } catch (error) {
+        if (error.superseded || app.photo !== photo) return;
         console.error(error);
         app.say(t(String(error.message).includes('webgl2') ? 'aperture.nowebgl' : 'depth.failed') + ' ' + String(error.message).slice(0, 160), true);
       }

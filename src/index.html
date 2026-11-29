@@ -2,12 +2,12 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="{{CSP}}">
   <meta name="referrer" content="no-referrer">
   <title>照片工作台 Photo bench · tool.g3rry.com</title>
   <meta name="description" content="在浏览器里处理你自己的照片：看它会泄露什么、换个光圈看看、量距离、核对拍摄时间。照片不离开设备。 Photo tools that run in your browser: what a photo leaks, another aperture, distances, and time checks. The photo never leaves your device.">
-  <meta name="theme-color" content="#14110f">
+  <meta name="theme-color" content="#0b0c0e">
   <link rel="canonical" href="{{ORIGIN}}/">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{{ASSETS}}app.css">
@@ -17,10 +17,10 @@
   <header class="top">
     <a class="brand" href="#check"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2l4.5 8M22 12h-9M17 20.5L12.5 13M12 22l-4.5-8M2 12h9M7 3.5L11.5 11"/></svg><span data-i18n="brand"></span></a>
     <nav class="tabs" aria-label="Tools">
-      <a href="#check" data-tab="check"><b>F</b><span data-i18n="tab.check"></span></a>
-      <a href="#aperture" data-tab="aperture"><b>A</b><span data-i18n="tab.aperture"></span></a>
-      <a href="#measure" data-tab="measure"><b>B</b><span data-i18n="tab.measure"></span></a>
-      <a href="#time" data-tab="time"><b>C</b><span data-i18n="tab.time"></span></a>
+      <a href="#check" data-tab="check" data-i18n="tab.check"></a>
+      <a href="#aperture" data-tab="aperture" data-i18n="tab.aperture"></a>
+      <a href="#measure" data-tab="measure" data-i18n="tab.measure"></a>
+      <a href="#time" data-tab="time" data-i18n="tab.time"></a>
     </nav>
     <button id="lang" class="ghost" type="button" aria-label="Language"></button>
   </header>
@@ -31,6 +31,7 @@
         <canvas id="base"></canvas>
         <canvas id="gl" hidden></canvas>
         <canvas id="overlay"></canvas>
+        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
         <label class="drop" id="drop">
           <input type="file" id="file" accept="image/*" multiple>
           <strong data-i18n="drop.title"></strong>

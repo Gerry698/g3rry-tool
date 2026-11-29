@@ -9,7 +9,7 @@ import { readAt, between, position, contourLevels, distanceFromSize, LENS_HEIGHT
 import { focal35 as focalFromExif } from '../../core/exif.js';
 import { png16, ply } from '../../core/files.js';
 
-const COLOURS = { size: '#f2a33a', distance: '#7fb4d6', ground: '#86c592', sky: '#c9b8ff' };
+const COLOURS = { size: '#ffcf7d', distance: '#86b3cf', ground: '#94c29f', sky: '#c9b8ff' };
 const state = { key: null, focal35: 26, focalKnown: false, actions: [], mode: 'read', preset: 'adult', size: PRESETS.adult, distance: 5, lensHeight: 'standing', sameDepth: false, contours: true, result: null, readings: [], drag: null, busy: false, ready: false };
 let contourLayer = null, app = null, alive = false;
 
@@ -62,7 +62,7 @@ function paint(ctx, view) {
   if (state.contours && contourLayer && result && result.status === 'ok') {
     ctx.globalAlpha = .75; ctx.drawImage(contourLayer.layer, 0, 0, view.width, view.height); ctx.globalAlpha = 1;
     ctx.font = '11px ui-monospace, Menlo, Consolas, monospace'; ctx.textBaseline = 'middle';
-    for (const item of contourLayer.labels) { const w = ctx.measureText(item.text).width + 6; ctx.fillStyle = 'rgba(12,10,9,.7)'; ctx.fillRect(X(item.u) - w / 2, Y(item.v) - 8, w, 16); ctx.fillStyle = '#ffecc8'; ctx.fillText(item.text, X(item.u) - w / 2 + 3, Y(item.v)); }
+    for (const item of contourLayer.labels) { const w = ctx.measureText(item.text).width + 6; ctx.fillStyle = 'rgba(5,6,7,.7)'; ctx.fillRect(X(item.u) - w / 2, Y(item.v) - 8, w, 16); ctx.fillStyle = '#ffecc8'; ctx.fillText(item.text, X(item.u) - w / 2 + 3, Y(item.v)); }
   }
   state.actions.forEach((action, i) => {
     const colour = COLOURS[action.type], flagged = result && result.worst === i;
@@ -71,7 +71,7 @@ function paint(ctx, view) {
       line(ctx, 0, Y(action.horizon[0]), view.width, Y(action.horizon[1]), colour, 2);
       dot(ctx, 14, Y(action.horizon[0]), colour, 7); dot(ctx, view.width - 14, Y(action.horizon[1]), colour, 7);
     } else dot(ctx, X(action.at[0]), Y(action.at[1]), colour, 6);
-    if (flagged) { const at = action.at || action.a || [.5, action.horizon[0]]; label(ctx, t('measure.flag'), X(at[0]), Y(at[1]), '#ef7d57'); }
+    if (flagged) { const at = action.at || action.a || [.5, action.horizon[0]]; label(ctx, t('measure.flag'), X(at[0]), Y(at[1]), '#e2906f'); }
   });
   if (state.drag && state.drag.b) line(ctx, X(state.drag.a[0]), Y(state.drag.a[1]), X(state.drag.b[0]), Y(state.drag.b[1]), '#fff', 2);
   for (const reading of state.readings) {
@@ -99,7 +99,7 @@ const refit = debounce(async () => {
     result.camera = lens(state.focal35, result.width, result.height);
     state.result = result;
     contourLayer = result.status === 'ok' ? buildContours(result) : null;
-  } catch (error) { console.error(error); app.say(t('measure.failed') + ' ' + String(error.message).slice(0, 140), true); }
+  } catch (error) { if (!error.superseded && app.photo === photo) { console.error(error); app.say(t('measure.failed') + ' ' + String(error.message).slice(0, 140), true); } }
   state.busy = false; reread(); render();
 }, 250);
 

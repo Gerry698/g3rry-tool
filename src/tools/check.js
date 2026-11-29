@@ -20,7 +20,7 @@ function findings(meta) {
 
 function nextSteps() {
   return h('div', { class: 'card' }, h('h3', { i18n: 'check.next' }), h('div', { class: 'next' },
-    ['aperture', 'measure', 'time'].map((name, i) => h('a', { href: '#' + name }, h('b', {}, 'ABC'[i]), h('strong', { i18n: 'tab.' + name }), h('span', { i18n: 'next.' + name })))));
+    ['aperture', 'measure', 'time'].map((name, i) => h('a', { href: '#' + name }, h('strong', { i18n: 'tab.' + name }), h('span', { i18n: 'next.' + name })))));
 }
 
 export default {

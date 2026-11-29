@@ -24,19 +24,19 @@ export async function drawMap(canvas, pin, { span = 360, onPick = null } = {}) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const ppd = w / span, centre = pin && span < 360 ? { lat: Math.max(-90 + span / 4, Math.min(90 - span / 4, pin.lat)), lon: pin.lon } : { lat: 0, lon: 0 };
   const toGeo = (x, y) => [centre.lat - (y - h / 2) / ppd, ((centre.lon + (x - w / 2) / ppd + 540) % 360) - 180];
-  ctx.fillStyle = '#0d1114'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#050607'; ctx.fillRect(0, 0, w, h);
   if (land) {
-    ctx.fillStyle = '#4b5a52';
+    ctx.fillStyle = '#3d444a';
     const step = 3;
     for (let y = step / 2; y < h; y += step) for (let x = step / 2; x < w; x += step) { const [lat, lon] = toGeo(x, y); if (Math.abs(lat) <= 90 && isLand(lat, lon)) ctx.fillRect(x - 1, y - 1, 2, 2); }
   }
   if (pin) {
     let dl = pin.lon - centre.lon; dl = ((dl + 540) % 360) - 180;
     const x = w / 2 + dl * ppd, y = h / 2 + (centre.lat - pin.lat) * ppd;
-    ctx.strokeStyle = 'rgba(242, 163, 58, .5)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255, 207, 125, .5)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    ctx.fillStyle = '#f2a33a'; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#14110f'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#ffcf7d'; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#0b0c0e'; ctx.lineWidth = 2; ctx.stroke();
   }
   canvas.classList.toggle('pick', !!onPick);
   canvas.onclick = onPick ? event => { const r = canvas.getBoundingClientRect(), [lat, lon] = toGeo((event.clientX - r.left) / r.width * w, (event.clientY - r.top) / r.height * h); onPick(+Math.max(-89, Math.min(89, lat)).toFixed(2), +lon.toFixed(2)); } : null;
