@@ -3,7 +3,7 @@
 //   node cli/run-model.mjs --model moge|da3|metric3d --set golden|diode-outdoor|diode-indoors [--every 3] [--limit N] [--tokens 3000] [--long 1008]
 // Output: .cache/depth/<model>/<set>/<id>.f32 (8-byte header: width, height; then float32 depth, larger = farther,
 // in metres where the model claims metres) and meta.json { space: 'depth', metric }.
-import { writeFile, mkdir, access } from 'node:fs/promises';
+import { writeFile, mkdir, access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import * as ort from 'onnxruntime-node';
@@ -32,6 +32,11 @@ let items;
 if (set === 'golden') {
   const data = await loadSite();
   items = Object.keys(data.scenes).map(id => ({ id, file: path.join(site, data.photos.find(p => p.id === id).source), fx: (w, h) => w / 2 / lens(data.lab.photos[id].focal, w, h).tanX }));
+} else if (set === 'realbokeh') {
+  // The aperture gate's f/11 frames (see cli/gate-aperture.mjs). Full-frame camera; the 4:3 frames are taken to be the
+  // 3:2 frame with its sides cropped, so the focal length in pixels follows from the frame's height (24 mm).
+  const plan = JSON.parse(await readFile(path.join(root, '.cache/realbokeh/plan.json'), 'utf8'));
+  items = plan.map(entry => ({ id: String(entry.id), file: path.join(root, '.cache/fixtures', entry.fixture), fx: (w, h) => entry.settings.focal35 / 24 * Math.min(w, h) }));
 } else items = (await listDiode(set.replace('diode-', ''))).filter((_, i) => i % every === 0).map(item => ({ id: item.id, file: item.image, fx: w => DIODE_FX * w / 1024 }));
 items = items.slice(0, limit);
 
