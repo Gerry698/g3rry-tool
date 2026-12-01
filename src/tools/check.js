@@ -31,12 +31,15 @@ export default {
       return;
     }
     // A file whose picture the browser cannot decode (a camera raw file, HEIC outside Safari): its metadata only.
-    const { meta } = photo, e = meta.exif || {}, found = findings(meta), f35 = focal35(e), w = blind ? meta.width || '?' : photo.width, hh = blind ? meta.height || '?' : photo.height;
+    // A raw file shown through its embedded preview: the file line gives the raw's own size.
+    const { meta } = photo, e = meta.exif || {}, found = findings(meta), f35 = focal35(e), own = blind || photo.preview, turned = own && e.orientation >= 5;
+    const w = own ? meta[turned ? 'height' : 'width'] || '?' : photo.width, hh = own ? meta[turned ? 'width' : 'height'] || '?' : photo.height;
     const head = h('div', { class: 'card' }, h('h2', { i18n: 'check.title' }),
       h('p', { class: 'big' }, found.length ? String(found.length) : '0', ' ', h('small', {}, t(found.length ? 'check.count' : 'check.clean'))),
       found.length ? h('div', { class: 'buttons' }, found.map(key => h('span', { class: 'pill ' + (['leak.place', 'leak.identity', 'leak.thumbnail'].includes(key) ? 'hot' : ''), i18n: key }))) : null,
       h('p', { class: 'note' }, t('check.file', { name: photo.name, format: meta.format.toUpperCase(), size: bytes(photo.buffer.byteLength), w, h: hh })),
-      blind ? h('p', { class: 'note warn', i18n: 'check.blind' }) : null);
+      blind ? h('p', { class: 'note warn', i18n: 'check.blind' }) : null,
+      photo.preview ? h('p', { class: 'note warn' }, t('check.preview', { w: photo.width, h: photo.height })) : null);
     put(panel, head);
 
     if (e.gps) {

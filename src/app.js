@@ -57,6 +57,7 @@ async function take(files) {
     app.say('');
     for (const tool of Object.values(tools)) tool.photo?.(app);
     show(app.active);
+    if (app.photo.preview) app.say(t('photo.preview', { w: app.photo.width, h: app.photo.height }));
   } catch (error) {
     const raw = RAW.test(files[0].name), meta = error.meta;
     // The picture cannot be decoded, but what the file carries can still be read: the check-up shows that alone.

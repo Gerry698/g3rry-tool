@@ -1,23 +1,42 @@
 // Opening a photograph: its bytes (for metadata), a decoded bitmap turned upright, and a working copy about a thousand
 // pixels on the long side for the depth network and the fits. Everything stays in this tab's memory.
-import { readMetadata } from '../core/exif.js';
+import { readMetadata, embeddedPreview } from '../core/exif.js';
 
 export const WORK = 1024;
 let counter = 0;
 
+// A raw file's embedded JPEG preview, turned upright by the raw file's own orientation (the preview is stored as the
+// sensor saw it).
+async function previewBitmap(buffer, preview, orientation = 1) {
+  const source = await createImageBitmap(new Blob([buffer.slice(preview.offset, preview.offset + preview.length)], { type: 'image/jpeg' }), { imageOrientation: 'none' });
+  if (!(orientation > 1 && orientation <= 8)) return source;
+  const { width: w, height: h } = source, side = orientation >= 5;
+  const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(side ? h : w, side ? w : h) : Object.assign(document.createElement('canvas'), { width: side ? h : w, height: side ? w : h });
+  const ctx = canvas.getContext('2d');
+  ctx.transform(...{ 2: [-1, 0, 0, 1, w, 0], 3: [-1, 0, 0, -1, w, h], 4: [1, 0, 0, -1, 0, h], 5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, h, 0], 7: [0, -1, -1, 0, h, w], 8: [0, -1, 1, 0, 0, w] }[orientation]);
+  ctx.drawImage(source, 0, 0);
+  source.close();
+  return createImageBitmap(canvas);
+}
+
 export async function openPhoto(file) {
   const buffer = await file.arrayBuffer();
   const meta = readMetadata(buffer);
-  let bitmap;
+  let bitmap, preview = null;
   try { bitmap = await createImageBitmap(new Blob([buffer], { type: file.type }), { imageOrientation: 'from-image' }); }
-  catch { const error = new Error('decode'); error.meta = meta; throw error; }
+  catch {
+    // A camera raw file: the browser cannot decode it, but the camera stored a JPEG preview inside.
+    const found = embeddedPreview(buffer);
+    if (found) try { bitmap = await previewBitmap(buffer, found, meta.exif && meta.exif.orientation); preview = { from: found.from, width: bitmap.width, height: bitmap.height }; } catch { bitmap = null; }
+    if (!bitmap) { const error = new Error('decode'); error.meta = meta; throw error; }
+  }
   const { width, height } = bitmap, k = Math.min(1, WORK / Math.max(width, height));
   const w = Math.max(1, Math.round(width * k)), h = Math.max(1, Math.round(height * k));
   const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(bitmap, 0, 0, w, h);
-  return { key: 'photo-' + (++counter), file, name: file.name || 'photo', type: file.type, buffer, meta, bitmap, width, height, work: { width: w, height: h, rgba: ctx.getImageData(0, 0, w, h).data } };
+  return { key: 'photo-' + (++counter), file, name: file.name || 'photo', type: file.type, buffer, meta, bitmap, width, height, preview, work: { width: w, height: h, rgba: ctx.getImageData(0, 0, w, h).data } };
 }
 
 // Only the metadata of a file: for batches where the pixels are never needed.

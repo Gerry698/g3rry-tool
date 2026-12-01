@@ -13,6 +13,8 @@ export default {
   'photo.opening': ['正在打开照片…', 'Opening the photograph…'],
   'photo.undecodable': ['浏览器解码不了这种格式（HEIC 需要 Safari）。可以先转成 JPEG 再试。', 'This browser cannot decode that format (HEIC needs Safari). Convert it to JPEG and try again.'],
   'photo.failed': ['打不开这个文件。', 'Could not open this file.'],
+  'photo.preview': ['RAW 文件的原始数据浏览器解不开，各工具用的是相机存在文件里的预览图（{w} × {h}）。', 'The browser cannot decode a raw file\'s data, so the tools use the preview the camera stored in the file ({w} × {h}).'],
+  'check.preview': ['画面是相机存在 RAW 文件里的预览图（{w} × {h}）。下面的干净副本是这张预览图的 JPEG，不是 RAW 本身：RAW 在浏览器里没法清理。', 'The picture is the preview the camera stored in the raw file ({w} × {h}). The clean copy below is a JPEG of that preview, not the raw file: a raw file cannot be cleaned in the browser.'],
   'photo.raw': ['浏览器解不开 RAW 文件的画面，只能列出文件里带的信息。', 'Browsers cannot decode the picture in a raw file; only what the file carries can be listed.'],
   'photo.raw.nothing': ['浏览器解不开 RAW 文件（CR3、NEF、ARW、DNG 等）的画面，也没读到它带的信息。从相机或电脑导出一张 JPEG 再试。', 'Browsers cannot decode the picture in a raw file (CR3, NEF, ARW, DNG…), and nothing could be read from this one. Export a JPEG from the camera or computer and try that.'],
   'photo.undecodable.meta': ['这个浏览器解码不了这种格式的画面（HEIC 需要 Safari），只能列出文件里带的信息。', 'This browser cannot decode the picture in that format (HEIC needs Safari); only what the file carries can be listed.'],

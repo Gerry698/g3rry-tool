@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { inflateSync } from 'node:zlib';
-import { readMetadata, stripMetadata, shiftJpegTimes, shiftStamp, focal35 } from '../core/exif.js';
+import { readMetadata, stripMetadata, shiftJpegTimes, shiftStamp, focal35, embeddedPreview } from '../core/exif.js';
 import { png16, ply, zip, crc32, csv } from '../core/files.js';
 import { sunAt, timesAtAltitude } from '../core/sun.js';
 import { altitudeOfPoint, altitudeFromShadow, withUncertainty, seaDip } from '../core/shadow.js';
@@ -61,6 +61,22 @@ test('HEIF (AVIF here) keeps EXIF as an item: it is found, GPS included', async 
   const meta2 = readMetadata(heic.buffer);
   assert.equal(meta2.format, 'heic');
   assert.equal(meta2.exif.camera, 'Maker One');
+});
+
+test('a raw file in the TIFF family: its JPEG preview is found', async () => {
+  // A DNG-like file: a main directory holding an uncompressed 4 x 4 thumbnail, and a sub-directory with a JPEG preview
+  // in one strip (compression 7).
+  const jpeg = await sharp(Buffer.from(Array.from({ length: 96 * 64 * 3 }, (_, i) => (i * 7919) % 251)), { raw: { width: 96, height: 64, channels: 3 } }).jpeg().toBuffer();
+  const entries = (list, at) => { const b = Buffer.alloc(2 + list.length * 12 + 4); b.writeUInt16LE(list.length, 0); list.forEach(([tag, type, count, value], i) => { b.writeUInt16LE(tag, 2 + i * 12); b.writeUInt16LE(type, 4 + i * 12); b.writeUInt32LE(count, 6 + i * 12); b.writeUInt32LE(value, 10 + i * 12); }); return b; };
+  const ifd0At = 8, subAt = 200, jpegAt = 400, thumbAt = 300;
+  const file = Buffer.alloc(jpegAt + jpeg.length);
+  file.write('II', 0, 'latin1'); file.writeUInt16LE(42, 2); file.writeUInt32LE(ifd0At, 4);
+  entries([[0xfe, 4, 1, 1], [0x100, 4, 1, 4], [0x101, 4, 1, 4], [0x103, 3, 1, 1], [0x111, 4, 1, thumbAt], [0x117, 4, 1, 48], [0x14a, 4, 1, subAt]]).copy(file, ifd0At);
+  entries([[0xfe, 4, 1, 1], [0x100, 4, 1, 96], [0x101, 4, 1, 64], [0x103, 3, 1, 7], [0x111, 4, 1, jpegAt], [0x117, 4, 1, jpeg.length]]).copy(file, subAt);
+  jpeg.copy(file, jpegAt);
+  const preview = embeddedPreview(arrayBuffer(file));
+  assert.deepEqual([preview.offset, preview.length, preview.width, preview.height], [jpegAt, jpeg.length, 96, 64]);
+  assert.equal(embeddedPreview(await fixture()), null);
 });
 
 test('a sideways JPEG keeps only its orientation when cleaned', async () => {

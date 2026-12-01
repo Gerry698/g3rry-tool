@@ -295,6 +295,58 @@ function readWebp(view, out) {
   }
 }
 
+// ---- Embedded previews ---------------------------------------------------------------------------------------------
+// The largest JPEG preview a camera raw file carries, so a picture can be shown where the browser cannot decode the raw
+// data itself: Canon CR3 (the PRVW box, else the THMB thumbnail) and the TIFF family (DNG, NEF, ARW, CR2, PEF...:
+// JPEG strips and JPEGInterchangeFormat blocks in the main directories and their sub-directories).
+// -> { offset, length, width, height, from } or null. The preview is stored as the sensor saw it: apply the raw file's
+// own orientation, not any inside the preview.
+function jpegSize(view, offset, end) {
+  for (let o = offset + 2; o + 9 < end;) {
+    if (view.getUint8(o) !== 0xff) return null;
+    const marker = view.getUint8(o + 1);
+    if (SOF.includes(marker)) return { height: view.getUint16(o + 5), width: view.getUint16(o + 7) };
+    if (marker === 0xda || marker === 0xd9) return null;
+    o += 2 + view.getUint16(o + 2);
+  }
+  return null;
+}
+const isJpeg = (view, offset) => offset + 3 < view.byteLength && view.getUint8(offset) === 0xff && view.getUint8(offset + 1) === 0xd8 && view.getUint8(offset + 2) === 0xff;
+export function embeddedPreview(buffer) {
+  const view = new DataView(buffer), found = [];
+  const add = (offset, length, from) => {
+    if (!(length > 1000) || offset + length > view.byteLength || !isJpeg(view, offset)) return;
+    const size = jpegSize(view, offset, offset + length);
+    if (size) found.push({ offset, length, ...size, from });
+  };
+  try {
+    if (view.byteLength < 16) return null;
+    if (startsWith(view, 4, 'ftyp')) {
+      const firstJpeg = (start, end) => { for (let o = start; o + 3 < end; o++) if (isJpeg(view, o)) return o; return -1; };
+      for (const box of boxes(view, 0, view.byteLength)) {
+        if (box.type === 'uuid' && box.end - box.body > 16 && hex(view, box.body, 16) === CANON_PREVIEW) { const at = firstJpeg(box.body + 16, Math.min(box.end, box.body + 96)); if (at >= 0) add(at, box.end - at, 'PRVW'); }
+        if (box.type !== 'moov') continue;
+        for (const inner of boxes(view, box.body, box.end)) if (inner.type === 'uuid' && inner.end - inner.body > 16 && hex(view, inner.body, 16) === CANON_META)
+          for (const part of boxes(view, inner.body + 16, inner.end)) if (part.type === 'THMB') { const at = firstJpeg(part.body, Math.min(part.end, part.body + 64)); if (at >= 0) add(at, part.end - at, 'THMB'); }
+      }
+    } else if (view.getUint16(0) === 0x4949 || view.getUint16(0) === 0x4d4d) {
+      const tiff = tiffAt(view, 0, view.byteLength), seen = new Set(), queue = [tiff.first];
+      while (queue.length && seen.size < 24) {
+        const at = queue.shift();
+        if (!at || seen.has(at)) continue;
+        seen.add(at);
+        const dir = tiff.ifd(at), tags = dir.tags;
+        if (dir.next) queue.push(dir.next);
+        for (const sub of [].concat(tags[0x14a] || [])) queue.push(sub);
+        if (tags[0x201] && tags[0x202]) add(first(tags[0x201]), first(tags[0x202]), 'JPEGInterchangeFormat');
+        // A JPEG-compressed image in one strip (old-style 6, or 7 as DNG previews use).
+        if ([6, 7].includes(first(tags[0x103])) && tags[0x111] !== undefined && !Array.isArray(tags[0x111]) && tags[0x117] !== undefined) add(tags[0x111], first(tags[0x117]), 'strip');
+      }
+    }
+  } catch { /* a damaged file: whatever was found so far */ }
+  return found.sort((a, b) => b.width * b.height - a.width * a.height)[0] || null;
+}
+
 // ---- Cleaning ------------------------------------------------------------------------------------------------------
 // A copy of the file with everything but the picture removed. The compressed pixels are copied byte for byte, so there
 // is no quality loss. The colour profile stays (it changes how the picture looks); for a JPEG stored sideways, a 34-byte
