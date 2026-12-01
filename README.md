@@ -118,10 +118,22 @@ Not measured: anything on a phone; Firefox and Safari.
 
 ## Working values that are not measurements
 
-The measuring tool offers sizes most people can name. They are shown in the interface and can be changed. Door height
-(2.0 m) sits between the common standards (1981 mm and 2040 mm in the UK, 2032 mm in the US). The adult height
-(1.7 m), car length and height (4.5 m, 1.5 m), storey height (3 m) and the lens heights (1.6 m at eye level, 1.3 m at
-the chest) are round figures for a typical case and were not checked against a source.
+The measuring tool offers sizes most people can name. They are shown in the interface and can be changed, and a
+distance read from one of them is off by as much as the size is.
+- Door height 2.0 m: between the common standards (1981 mm and 2040 mm in the UK, 2032 mm in the US).
+- Adult height 1.7 m: near a typical man. Women are about 12 cm shorter in every country, and country averages span
+  about 160–183 cm for men and 149–168 cm for women
+  ([NCD-RisC, eLife 2016](https://pmc.ncbi.nlm.nih.gov/articles/PMC4961475)). For a woman of average height, change it
+  to 1.6 m or the distance comes out 6–7% too far.
+- Car length 4.5 m: new cars sold in the EU averaged 4.09 m in 2000 and grow 1.2 cm a year
+  ([T&E, 2026](https://www.transportenvironment.org/articles/ever-bigger-car-size-at-a-crossroads)), so about 4.4 m now;
+  American cars run longer. Car height 1.5 m is a saloon's; no published average was found, and SUVs are taller.
+- Storey height 3 m: a dwelling's. The CTBUH height calculator assumes 3.1 m floor to floor for residential buildings
+  and hotels and 3.9 m for offices.
+- Lens heights 1.6 m at eye level, 1.3 m at the chest: standing eye height has a median of 1.64 m for men and 1.52 m
+  for women in the US Army's ANSUR II survey
+  ([summary tables](https://www.ergocenter.ncsu.edu/wp-content/uploads/sites/18/2017/09/Anthropometric-Summary-Data-Tables.pdf)).
+  A ground plane's distances scale with the lens height, so 10 cm off is 6% off.
 
 ## Licence
 

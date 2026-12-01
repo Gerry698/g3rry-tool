@@ -6,12 +6,13 @@ import { lens } from './camera.js';
 import { fitScene, medianAt, edgeAwareField, balance } from './fit.js';
 import { groundAnchors } from './scene.js';
 
-// How high the lens usually is above the ground, in metres. Rounded working values, not measurements: eye level of an
-// adult of average stature is about 1.5 to 1.65 m; a camera held at the chest sits about 0.3 m lower.
+// How high the lens usually is above the ground, in metres. Rounded working values, not measurements: standing eye
+// height has a median of 1.64 m (men) and 1.52 m (women) in ANSUR II; a camera held at the chest sits about 0.3 m lower.
 export const LENS_HEIGHTS = { standing: 1.6, chest: 1.3, seated: 1.1, low: .3 };
 
 // Things whose size most people can name, in metres. Working values the visitor sees and can change, not measurements:
-// doors are 1.98 to 2.04 m in the common UK and US standards; the others are round figures for a typical case.
+// doors are 1.98 to 2.04 m in the common UK and US standards; the others are round figures for a typical case, with
+// their sources and spread in the README (a man rather than a woman, an EU-sized car, a dwelling's storey).
 export const PRESETS = { adult: 1.7, door: 2, carLength: 4.5, carHeight: 1.5, storey: 3 };
 
 // Depth along the optical axis of something `size` metres long that spans from a to b (fractions of the frame),
