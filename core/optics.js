@@ -1,3 +1,5 @@
+import { lens } from './camera.js';
+
 // Thin-lens depth of field, in the units a photographer uses.
 // Everything is expressed for the 35 mm-equivalent picture: a focal length that fixes the framing, and an equivalent
 // f-number (f-number x crop factor) that fixes the blur. Two cameras with the same pair make the same picture from the
@@ -35,9 +37,16 @@ export function depthOfField(focal35, fNumberEq, s, coc = 1 / 1500) {
   return { hyperfocal: H, near: s * (H - f) / (H + s - 2 * f), far: s < H ? s * (H - f) / (H - s) : Infinity };
 }
 
-// A first guess at the focus distance when the visitor gives none: the distance at which a landscape frame is 1.4 m
-// tall, about a person from the waist up (1.4 m * focal / 24 mm, so 2.9 m at 50 mm and 1.5 m at 26 mm).
-export const guessSubject = focal35 => +(1.4 * focal35 / 24).toFixed(1);
+// The focus distance at which the frame's height takes in `tall` metres of the scene: a framing a person can name turned
+// into a distance for this lens and this frame's shape and orientation. Without a frame size, a 3:2 landscape frame.
+export function subjectDistance(focal35, tall, width = 3, height = 2) {
+  const s = tall / (2 * lens(focal35, width, height).tanY);
+  return +s.toFixed(s < 1 ? 2 : 1);
+}
+// Framings offered next to the focus distance (the height of scene the frame takes in, metres). The first guess is a
+// person from the waist up: 1.4 m * focal / 24 mm on a landscape frame (2.9 m at 50 mm, 1.5 m at 26 mm).
+export const FRAMINGS = [['near', .3], ['face', .5], ['waist', 1.4], ['full', 2.2], ['group', 4]];
+export const guessSubject = (focal35, width, height) => subjectDistance(focal35, 1.4, width, height);
 
 // A phone or a camera, when the file does not say what lens made it.
 export const TYPICAL = { phone: { focal35: 26, aperture: 1.8, crop: 3.6 }, camera: { focal35: 35, aperture: 4, crop: 1 } };

@@ -14,6 +14,13 @@ makes the browser refuse to send data anywhere else.
 | B | Measure 照片量距 | How far is that, how tall is this? Readings come with a range, from a few anchors you mark. |
 | C | Time 时间核对 | Is the time this file claims consistent with the sun or the shadows in it? How far off was the camera's clock? Correct a whole batch. |
 
+Files: JPEG, PNG and WebP, and whatever else the browser decodes (AVIF; HEIC in Safari). The check-up also reads the
+metadata of HEIC, AVIF, Canon CR3 and DNG. A camera raw file opens through the JPEG preview the camera stored in it
+(1620 × 1080 in a Canon CR3), so all four tools work on it at that size; when a file has no such preview and the
+browser cannot decode it, the check-up still lists what the file carries. For photographs from Canon cameras the
+aperture tool starts its focus point where the camera recorded focusing (the in-focus AF points), and for files that
+record a subject area (phones) at that subject.
+
 The depth in A and B comes from [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small)
 (Apache-2.0), run by transformers.js on WebGPU, or on WebAssembly where WebGPU is missing. The fitting code was
 extracted from the depth pipeline of the Phantom lab on [g3rry.com](https://g3rry.com/phantom/).

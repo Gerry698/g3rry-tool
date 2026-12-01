@@ -6,12 +6,12 @@ import { h, t, put, download, baseName, debounce } from '../ui.js';
 import { dot } from '../viewer.js';
 import { depthFor, inverseFor } from '../depth.js';
 import { DepthOfField, reachTiles, PASSES } from '../dof.js';
-import { FORMATS, STOPS, TYPICAL, blurGain, depthOfField, guessSubject } from '../../core/optics.js';
+import { FORMATS, STOPS, TYPICAL, FRAMINGS, blurGain, depthOfField, guessSubject, subjectDistance } from '../../core/optics.js';
 import { focal35 as focalFromExif, focusPoint } from '../../core/exif.js';
 import { png16 } from '../../core/files.js';
 
 const MAX_RADIUS = .07;   // largest blur radius drawn, as a fraction of the long side
-const state = { key: null, focus: [.5, .5], focusFrom: null, aperture: 1.8, format: 'full', blades: 0, highlight: 1.5, split: 0, focal35: 26, sourceAperture: 1.8, sourceCrop: 3.6, subject: 1.5, subjectTouched: false, kind: 'phone', known: false };
+const state = { key: null, focus: [.5, .5], focusFrom: null, framing: null, aperture: 1.8, format: 'full', blades: 0, highlight: 1.5, split: 0, focal35: 26, sourceAperture: 1.8, sourceCrop: 3.6, subject: 1.5, subjectTouched: false, kind: 'phone', known: false };
 let renderer = null, depth = null, depthFocal = null, running = 0, alive = false;
 
 // The depth map's zero depends on the focal length (core/zero.js): after the visitor changes it, fetch the map again
@@ -31,13 +31,13 @@ function adopt(photo) {
   if (state.key === photo.key) return;
   const e = photo.meta.exif || {}, f = focalFromExif(e), point = focusPoint(photo.meta);
   // Start where the camera focused when the file says (Canon's in-focus AF points, a phone's subject area).
-  state.key = photo.key; state.focus = point ? [point.u, point.v] : [.5, .5]; state.focusFrom = point ? point.from : null; state.split = 0; state.subjectTouched = false; depth = null;
+  state.key = photo.key; state.focus = point ? [point.u, point.v] : [.5, .5]; state.focusFrom = point ? point.from : null; state.split = 0; state.subjectTouched = false; state.framing = null; depth = null;
   state.known = !!(f && e.aperture);
   if (state.known) {
     state.focal35 = f.value; state.sourceAperture = e.aperture; state.sourceCrop = e.focal ? Math.max(.5, f.value / e.focal) : 1;
     state.kind = state.sourceCrop > 2.5 ? 'phone' : 'camera';
   } else Object.assign(state, { focal35: TYPICAL.phone.focal35, sourceAperture: TYPICAL.phone.aperture, sourceCrop: TYPICAL.phone.crop, kind: 'phone' });
-  state.subject = guessSubject(state.focal35);
+  state.subject = guessSubject(state.focal35, photo.width, photo.height);
   // Start from a setting that shows something: two stops wider than the original on a full frame, at least f/1.8.
   state.format = 'full'; state.aperture = STOPS.findLast(stop => stop <= Math.max(1.4, Math.min(2.8, state.sourceAperture * state.sourceCrop / 4))) || 1.4;
 }
@@ -97,13 +97,20 @@ export default {
 
     const stopIndex = Math.max(0, STOPS.indexOf(state.aperture));
     const number = (key, value, set, attrs = {}) => h('input', { type: 'number', value, step: 'any', ...attrs, oninput: event => { const v = +event.target.value; if (v > 0) { set(v); later(); } } });
-    const subjectInput = number('subject', state.subject, v => { state.subject = v; state.subjectTouched = true; }, { min: .1, step: .1 });
-    const sourceFocal = number('focal', state.focal35, v => { state.focal35 = v; if (!state.subjectTouched) { state.subject = guessSubject(v); subjectInput.value = state.subject; } }, { min: 8, max: 2000, step: 1 });
+    const subjectInput = number('subject', state.subject, v => { state.subject = v; state.subjectTouched = true; state.framing = null; for (const b of framing.children) b.classList.remove('on'); }, { min: .1, step: .1 });
+    // Framings a person can name, turned into a distance for this lens and frame (core/optics.js FRAMINGS).
+    const framing = h('div', { class: 'seg wide' }, FRAMINGS.map(([name, tall]) => h('button', { type: 'button', class: state.framing === tall ? 'on' : '', i18n: 'aperture.framing.' + name, title: t('aperture.framing.title', { m: tall }), onclick: event => {
+      state.framing = tall; state.subject = subjectDistance(state.focal35, tall, photo.width, photo.height); state.subjectTouched = true; subjectInput.value = state.subject;
+      for (const b of framing.children) b.classList.toggle('on', b === event.currentTarget);
+      later();
+    } })));
+    // A new focal length moves the distance when it is still the guess or a framing (the same framing, another lens).
+    const sourceFocal = number('focal', state.focal35, v => { state.focal35 = v; if (state.framing || !state.subjectTouched) { state.subject = state.framing ? subjectDistance(v, state.framing, photo.width, photo.height) : guessSubject(v, photo.width, photo.height); subjectInput.value = state.subject; } }, { min: 8, max: 2000, step: 1 });
     const sourceAperture = number('ap', state.sourceAperture, v => { state.sourceAperture = v; }, { min: .7, max: 64, step: .1 });
     const kind = h('div', { class: 'seg' }, ['phone', 'camera'].map(name => h('button', { type: 'button', class: state.kind === name ? 'on' : '', i18n: 'aperture.kind.' + name, onclick: event => {
       state.kind = name; Object.assign(state, { focal35: TYPICAL[name].focal35, sourceAperture: TYPICAL[name].aperture, sourceCrop: TYPICAL[name].crop });
       sourceFocal.value = state.focal35; sourceAperture.value = state.sourceAperture;
-      if (!state.subjectTouched) { state.subject = guessSubject(state.focal35); subjectInput.value = state.subject; }
+      if (state.framing || !state.subjectTouched) { state.subject = state.framing ? subjectDistance(state.focal35, state.framing, photo.width, photo.height) : guessSubject(state.focal35, photo.width, photo.height); subjectInput.value = state.subject; }
       for (const b of event.target.parentNode.children) b.classList.toggle('on', b === event.target);
       later();
     } })));
@@ -143,7 +150,7 @@ export default {
       h('div', { class: 'card' }, h('h3', { i18n: 'aperture.target' }),
         h('div', { class: 'field' }, h('label', { i18n: 'aperture.fnumber' }), out.eq, h('div', { class: 'wide' }, slider),
           h('label', { i18n: 'aperture.format' }), format,
-          h('label', { i18n: 'aperture.subject', title: t('aperture.subject.hint') }), subjectInput,
+          h('label', { i18n: 'aperture.subject', title: t('aperture.subject.hint') }), subjectInput, framing,
           h('label', { i18n: 'aperture.shape' }), blades,
           h('label', { i18n: 'aperture.highlight' }), h('span'), h('div', { class: 'wide' }, highlight)),
         h('p', { class: 'note', i18n: 'aperture.subject.hint' }), out.note),
