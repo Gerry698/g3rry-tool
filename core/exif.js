@@ -33,12 +33,30 @@ function tiffAt(view, t, end) {
     const nextAt = o + 2 + n * 12;
     return { tags, at, bytes, next: t + nextAt + 4 <= end ? u32(nextAt) : 0 };
   };
-  return { ifd, first: u32(4) };
+  return { ifd, first: u32(4), le };
+}
+// Canon's AFInfo2 (maker-note tag 0x26), int16 at `at`: [size, mode, points n, valid, image w, h, AF image w, h,
+// widths[n], heights[n], x[n], y[n], in-focus bitmask...], positions from the frame's centre with y up (settled by
+// sharpness on 27 shallow-focus EOS R5 frames: 21 sharper this way). -> where the in-focus points are, as fractions of
+// the stored frame, or null (manual focus, nothing in focus).
+function canonFocus(view, at, count, le) {
+  const a = k => view.getInt16(at + 2 * k, le), n = a(2), words = Math.ceil(n / 16);
+  if (!(n > 0) || 8 + 4 * n + words > count) return null;
+  const width = a(6) || a(4), height = a(7) || a(5);
+  if (!(width > 0 && height > 0)) return null;
+  const on = [];
+  for (let w = 0; w < words; w++) { const bits = view.getUint16(at + 2 * (8 + 4 * n + w), le); for (let j = 0; j < 16; j++) if (bits & (1 << j) && w * 16 + j < n) on.push([a(8 + 2 * n + w * 16 + j), a(8 + 3 * n + w * 16 + j)]); }
+  if (!on.length) return null;
+  // The in-focus point with the least total distance to the others: a point the camera really focused on (the mean of a
+  // spread cluster can fall between two things).
+  let best = on[0], least = Infinity;
+  for (const p of on) { let sum = 0; for (const q of on) sum += Math.hypot(p[0] - q[0], p[1] - q[1]); if (sum < least) { least = sum; best = p; } }
+  return { u: .5 + best[0] / width, v: .5 - best[1] / height, from: 'af' };
 }
 // `t` is where the TIFF header starts in the file. Returns the fields worth showing, plus `where`: absolute file offsets
 // of the ASCII date strings, so a clock correction can rewrite them in place.
-// `split` is for containers that keep the EXIF and GPS directories as TIFF structures of their own (Canon CR3):
-// { exif: [start, end], gps: [start, end] }, each read as the first directory of its structure.
+// `split` is for containers that keep the EXIF, GPS and maker-note directories as TIFF structures of their own (Canon
+// CR3): { exif: [start, end], gps: [start, end], maker: [start, end] }, each read as the first directory of its structure.
 export function readTiff(view, t, end = view.byteLength, split = {}) {
   try {
     const main = tiffAt(view, t, end);
@@ -46,6 +64,15 @@ export function readTiff(view, t, end = view.byteLength, split = {}) {
     const own = range => { const r = range && tiffAt(view, range[0], range[1]); return r ? r.ifd(r.first) : null; };
     const zero = main.ifd(main.first), ex = own(split.exif) || main.ifd(zero.tags[0x8769]), gps = own(split.gps) || (zero.tags[0x8825] ? main.ifd(zero.tags[0x8825]) : null), one = zero.next ? main.ifd(zero.next) : null;
     const i0 = zero.tags, e = ex.tags, exposure = first(e[0x829a]);
+    // Where the camera focused, in the stored frame: Canon's in-focus AF points, else the standard SubjectArea (phones
+    // write the tapped or detected subject there: a point, a circle or a rectangle, centre first, in pixels).
+    let focusArea = null;
+    if (/canon/i.test(i0[0x10f] || '')) {
+      const own = split.maker && tiffAt(view, split.maker[0], split.maker[1]);
+      const dir = own ? own.ifd(own.first) : ex.at[0x927c] !== undefined ? main.ifd(ex.at[0x927c] - t) : null;
+      if (dir && dir.at[0x26] !== undefined) focusArea = canonFocus(view, dir.at[0x26], dir.bytes[0x26] / 2, own ? own.le : main.le);
+    }
+    if (!focusArea && Array.isArray(e[0x9214]) && e[0x9214].length >= 2) focusArea = { x: e[0x9214][0], y: e[0x9214][1], from: 'subject' };
     const stamp = text => text && /^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}/.test(text) ? text.slice(0, 19).replace(/^(\d{4}):(\d{2}):(\d{2}) /, '$1-$2-$3T') : null;
     const make = i0[0x10f] || '', model = i0[0x110] || '';
     const out = {
@@ -67,7 +94,7 @@ export function readTiff(view, t, end = view.byteLength, split = {}) {
       makerNoteBytes: ex.bytes[0x927c] || 0, userCommentBytes: ex.bytes[0x9286] || 0,
       pixelWidth: e[0xa002] || null, pixelHeight: e[0xa003] || null,
       focalPlaneXRes: first(e[0xa20e]) || null, focalPlaneUnit: e[0xa210] || null,
-      gps: null, thumbnail: null,
+      gps: null, thumbnail: null, focusArea,
       // For a bare TIFF (DNG): what the main directory carries besides the picture, and the picture's size.
       inMain: { xmp: zero.bytes[0x2bc] || 0, xmpAt: zero.at[0x2bc], iptc: zero.bytes[0x83bb] || 0, icc: zero.bytes[0x8773] || 0, makernote: zero.bytes[0xc634] || 0, exif: Object.values(ex.bytes).reduce((s, v) => s + v + 12, 0) },
       mainWidth: null, mainHeight: null, dng: zero.at[0xc612] !== undefined,
@@ -259,7 +286,7 @@ function readCr3(view, out, moov) {
     const parts = {};
     for (const inner of boxes(view, box.body + 16, box.end)) parts[inner.type] = [inner.body, inner.end];
     const size = name => parts[name] ? parts[name][1] - parts[name][0] : 0;
-    if (parts.CMT1) out.exif = readTiff(view, parts.CMT1[0], parts.CMT1[1], { exif: parts.CMT2, gps: parts.CMT4 });
+    if (parts.CMT1) out.exif = readTiff(view, parts.CMT1[0], parts.CMT1[1], { exif: parts.CMT2, gps: parts.CMT4, maker: parts.CMT3 });
     if (out.exif) { out.width = out.exif.pixelWidth || out.exif.mainWidth || 0; out.height = out.exif.pixelHeight || out.exif.mainHeight || 0; }
     if (size('CMT1') + size('CMT2') + size('CMT4')) out.parts.push({ kind: 'exif', bytes: size('CMT1') + size('CMT2') + size('CMT4') });
     if (size('CMT3')) out.parts.push({ kind: 'makernote', bytes: size('CMT3') });
@@ -432,6 +459,23 @@ export function shiftJpegTimes(buffer, seconds) {
     for (let i = 0; i < 19; i++) out[offset + i] = now.charCodeAt(i);
   }
   return out;
+}
+
+// Where the camera focused, as fractions of the picture as displayed (the file's orientation applied), or null.
+// -> { u, v, from: 'af' | 'subject' }
+export function focusPoint(meta) {
+  const e = meta && meta.exif, area = e && e.focusArea;
+  if (!area) return null;
+  let u = area.u, v = area.v;
+  if (area.from === 'subject') {
+    const w = e.pixelWidth || meta.width, h = e.pixelHeight || meta.height;
+    if (!(w > 0 && h > 0)) return null;
+    // Stored-frame size: the decoded width and height are those of the stored picture too (orientation not applied).
+    u = (area.x + .5) / w; v = (area.y + .5) / h;
+  }
+  if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) return null;
+  const [uu, vv] = { 1: [u, v], 2: [1 - u, v], 3: [1 - u, 1 - v], 4: [u, 1 - v], 5: [v, u], 6: [1 - v, u], 7: [1 - v, 1 - u], 8: [v, 1 - u] }[e.orientation] || [u, v];
+  return { u: +uu.toFixed(4), v: +vv.toFixed(4), from: area.from };
 }
 
 // The 35 mm-equivalent focal length, from the file when it says so, else from the sensor size the file implies.

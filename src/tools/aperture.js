@@ -7,11 +7,11 @@ import { dot } from '../viewer.js';
 import { depthFor, inverseFor } from '../depth.js';
 import { DepthOfField, reachTiles, PASSES } from '../dof.js';
 import { FORMATS, STOPS, TYPICAL, blurGain, depthOfField, guessSubject } from '../../core/optics.js';
-import { focal35 as focalFromExif } from '../../core/exif.js';
+import { focal35 as focalFromExif, focusPoint } from '../../core/exif.js';
 import { png16 } from '../../core/files.js';
 
 const MAX_RADIUS = .07;   // largest blur radius drawn, as a fraction of the long side
-const state = { key: null, focus: [.5, .5], aperture: 1.8, format: 'full', blades: 0, highlight: 1.5, split: 0, focal35: 26, sourceAperture: 1.8, sourceCrop: 3.6, subject: 1.5, subjectTouched: false, kind: 'phone', known: false };
+const state = { key: null, focus: [.5, .5], focusFrom: null, aperture: 1.8, format: 'full', blades: 0, highlight: 1.5, split: 0, focal35: 26, sourceAperture: 1.8, sourceCrop: 3.6, subject: 1.5, subjectTouched: false, kind: 'phone', known: false };
 let renderer = null, depth = null, depthFocal = null, running = 0, alive = false;
 
 // The depth map's zero depends on the focal length (core/zero.js): after the visitor changes it, fetch the map again
@@ -29,8 +29,9 @@ async function rezero(app) {
 
 function adopt(photo) {
   if (state.key === photo.key) return;
-  const e = photo.meta.exif || {}, f = focalFromExif(e);
-  state.key = photo.key; state.focus = [.5, .5]; state.split = 0; state.subjectTouched = false; depth = null;
+  const e = photo.meta.exif || {}, f = focalFromExif(e), point = focusPoint(photo.meta);
+  // Start where the camera focused when the file says (Canon's in-focus AF points, a phone's subject area).
+  state.key = photo.key; state.focus = point ? [point.u, point.v] : [.5, .5]; state.focusFrom = point ? point.from : null; state.split = 0; state.subjectTouched = false; depth = null;
   state.known = !!(f && e.aperture);
   if (state.known) {
     state.focal35 = f.value; state.sourceAperture = e.aperture; state.sourceCrop = e.focal ? Math.max(.5, f.value / e.focal) : 1;
@@ -134,7 +135,8 @@ export default {
     };
 
     put(panel, 
-      h('div', { class: 'card' }, h('h2', { i18n: 'aperture.title' }), h('p', { class: 'lede', i18n: 'aperture.how' })),
+      h('div', { class: 'card' }, h('h2', { i18n: 'aperture.title' }), h('p', { class: 'lede', i18n: 'aperture.how' }),
+        state.focusFrom ? h('p', { class: 'note', i18n: 'aperture.focus.' + state.focusFrom }) : null),
       h('div', { class: 'card' }, h('h3', { i18n: 'aperture.source' }),
         state.known ? h('p', { class: 'note', i18n: 'aperture.source.exif' }) : [h('p', { class: 'note', i18n: 'aperture.source.ask' }), kind],
         h('div', { class: 'field' }, h('label', { i18n: 'aperture.focal35' }), sourceFocal, h('label', { i18n: 'aperture.shotAt' }), sourceAperture)),

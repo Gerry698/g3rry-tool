@@ -77,6 +77,8 @@ export default {
   'aperture.title': ['换个光圈看看', 'Try another aperture'],
   'aperture.intro': ['拖一张你自己的照片进来，看它在大光圈镜头或更大的画幅下会是什么样。最适合手机照片和小光圈拍的照片。', 'Drop in a photograph of your own and see it as a faster lens or a larger sensor would have drawn it. Works best on phone photos and pictures taken stopped down.'],
   'aperture.how': ['点一下画面里要对焦的地方，再拖光圈滑杆。', 'Click the spot that should be in focus, then drag the aperture slider.'],
+  'aperture.focus.af': ['对焦点先放在了相机记录的合焦位置；点画面可以改。', 'The focus point starts where the camera recorded focusing; click the picture to move it.'],
+  'aperture.focus.subject': ['对焦点先放在了文件记录的主体位置；点画面可以改。', 'The focus point starts at the subject the file records; click the picture to move it.'],
   'aperture.source': ['这张照片是怎么拍的', 'How this picture was taken'],
   'aperture.source.exif': ['从文件里读到了焦距和光圈；不对可以改。', 'Focal length and aperture were read from the file; change them if they are wrong.'],
   'aperture.source.ask': ['文件里没有镜头信息。是手机还是相机拍的？', 'The file does not say what lens made it. A phone or a camera?'],

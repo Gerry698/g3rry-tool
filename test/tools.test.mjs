@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { inflateSync } from 'node:zlib';
-import { readMetadata, stripMetadata, shiftJpegTimes, shiftStamp, focal35, embeddedPreview } from '../core/exif.js';
+import { readMetadata, stripMetadata, shiftJpegTimes, shiftStamp, focal35, embeddedPreview, focusPoint } from '../core/exif.js';
 import { png16, ply, zip, crc32, csv } from '../core/files.js';
 import { sunAt, timesAtAltitude } from '../core/sun.js';
 import { altitudeOfPoint, altitudeFromShadow, withUncertainty, seaDip } from '../core/shadow.js';
@@ -77,6 +77,15 @@ test('a raw file in the TIFF family: its JPEG preview is found', async () => {
   const preview = embeddedPreview(arrayBuffer(file));
   assert.deepEqual([preview.offset, preview.length, preview.width, preview.height], [jpegAt, jpeg.length, 96, 64]);
   assert.equal(embeddedPreview(await fixture()), null);
+});
+
+test('where the camera focused, on the picture as displayed', () => {
+  // A phone's SubjectArea (a rectangle, centre first) on a 4032 x 3024 stored frame shown turned 90 degrees clockwise.
+  const phone = { width: 4032, height: 3024, exif: { orientation: 6, pixelWidth: 4032, pixelHeight: 3024, focusArea: { x: 1007.5, y: 755.5, from: 'subject' } } };
+  assert.deepEqual(focusPoint(phone), { u: .75, v: .25, from: 'subject' });
+  // Canon AF points, already fractions of the stored frame, shown turned counter-clockwise.
+  assert.deepEqual(focusPoint({ exif: { orientation: 8, focusArea: { u: .2, v: .3, from: 'af' } } }), { u: .3, v: .8, from: 'af' });
+  assert.equal(focusPoint({ exif: { orientation: 1, focusArea: null } }), null);
 });
 
 test('a sideways JPEG keeps only its orientation when cleaned', async () => {
