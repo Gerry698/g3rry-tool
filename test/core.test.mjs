@@ -5,6 +5,7 @@ import { lens, groundPlane } from '../core/camera.js';
 import { measure, readAt, buildAnchors, GROUND_REACH } from '../core/measure.js';
 import { fitAffine, isotonicDecreasing, solve, balance, fitScene, medianAt } from '../core/fit.js';
 import { pack, unpack, quantise, depthRange } from '../core/codec.js';
+import { mapRange, findZero } from '../core/zero.js';
 
 test('codec round-trips to within one 12-bit step', () => {
   const width = 40, height = 30, logZ = Float32Array.from({ length: width * height }, (_, i) => Math.log(2 + (i % 97) * 3.1));
@@ -78,6 +79,24 @@ test('measuring: a figure near the anchors, a range far from them, and the truth
   assert.ok(near.firm && Math.abs(near.z / 6.5 - 1) < .1 && near.lo < 6.5 && near.hi > 6.5, 'between the anchors: ' + near.z.toFixed(1));
   assert.ok(!far.firm && far.lo < 55 && far.hi > 55, 'well beyond the farthest anchor: ' + far.lo.toFixed(0) + ' - ' + far.hi.toFixed(0));
   assert.ok(far.half > near.half);
+});
+
+test('zero of the disparity: a room seen with a shift is put back at right angles', () => {
+  // A box room (floor, ceiling, two side walls, back wall 6 m away) through a 300 px lens; the "network" returns
+  // d = 10 / z + 2, so infinity lies at d = 2, above nothing in the map.
+  const width = 320, height = 240, f = 300, D = new Float32Array(width * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const rx = (x + .5 - width / 2) / f, ry = (y + .5 - height / 2) / f;
+    const hits = [6, ry > 0 ? 1.5 / ry : Infinity, ry < 0 ? -1.2 / ry : Infinity, rx < 0 ? -2 / rx : Infinity, rx > 0 ? 2.5 / rx : Infinity];
+    D[y * width + x] = 10 / Math.min(...hits) + 2;
+  }
+  const range = mapRange(D), truth = (2 - range.lo) / (range.hi - range.lo), zero = findZero(D, width, height, f, range);
+  assert.equal(range.sky, false);
+  assert.equal(zero.from, 'planes');
+  assert.ok(Math.abs(zero.t - truth) < .08, 'found ' + zero.t + ', true ' + truth.toFixed(3));
+  // Without flat surfaces at right angles there is no vote, and the prior speaks.
+  const bumpy = Float32Array.from(D, (v, i) => v + Math.sin(i * 12.9898) * .5);
+  assert.equal(findZero(bumpy, width, height, f).from, 'prior');
 });
 
 test('measuring: a ground plane is trusted near the feet, not toward the horizon', () => {

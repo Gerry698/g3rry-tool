@@ -4,6 +4,8 @@
 import config from './config.js';
 import { resample, snapEdges } from '../core/fit.js';
 import { measure } from '../core/measure.js';
+import { lens } from '../core/camera.js';
+import { mapRange, findZero } from '../core/zero.js';
 
 let estimator = null, RawImage = null, engine = null, loading = null;
 const photos = new Map();
@@ -102,16 +104,23 @@ async function bench({ key, netLong, runs = 3 }) {
   return { times, device: engine.device, dtype: engine.dtype, netLong };
 }
 
-// Relative inverse depth for the blur renderer: 0 at the farthest things in the frame (taken as infinitely far), 1 at
-// the nearest, with depth edges snapped to the photograph's colour edges.
-function inverse({ key }) {
-  const { width, height, rgb, D } = photos.get(key), sorted = Float32Array.from(D).sort();
-  const lo = sorted[Math.floor(sorted.length * .005)], hi = sorted[Math.floor(sorted.length * .999)], floor = 1 / 300;
-  const logZ = new Float32Array(D.length);
-  for (let i = 0; i < D.length; i++) logZ[i] = -Math.log(Math.max(floor, Math.min(1, (D[i] - lo) / (hi - lo || 1))));
-  const snapped = snapEdges(logZ, rgb, width, height), inv = new Float32Array(D.length);
-  for (let i = 0; i < D.length; i++) { const v = Math.exp(-snapped[i]); inv[i] = v <= floor * 1.0001 ? 0 : v; }
-  return [{ inv, width, height }, [inv.buffer]];
+// Relative inverse depth for the blur renderer: 1 at the nearest things, 0 only for the sky, with depth edges snapped to
+// the photograph's colour edges. Where infinity lies in the network's disparity follows from the angles between the
+// scene's flat surfaces at the photograph's focal length (core/zero.js), so a room's back wall is not taken as
+// infinitely far. The snapped map is kept: a new focal length only moves the zero.
+function inverse({ key, focal35 = 26 }) {
+  const entry = photos.get(key), { width, height, rgb, D } = entry;
+  if (!entry.near) {
+    const range = mapRange(D), { lo, hi } = range, floor = 1 / 300, logZ = new Float32Array(D.length);
+    for (let i = 0; i < D.length; i++) logZ[i] = -Math.log(Math.max(floor, Math.min(1, (D[i] - lo) / (hi - lo || 1))));
+    const snapped = snapEdges(logZ, rgb, width, height), near = new Float32Array(D.length);
+    for (let i = 0; i < D.length; i++) { const v = Math.exp(-snapped[i]); near[i] = v <= floor * 1.0001 ? 0 : v; }
+    Object.assign(entry, { near, range });
+  }
+  const { near, range } = entry, zero = findZero(D, width, height, width / 2 / lens(focal35, width, height).tanX, range), t = zero.t, inv = new Float32Array(D.length);
+  // Below the map's low end: the sky when the network shows some (infinitely far), else the farthest wall.
+  for (let i = 0; i < D.length; i++) inv[i] = range.sky && near[i] === 0 ? 0 : (near[i] - t) / (1 - t);
+  return [{ inv, width, height, zero }, [inv.buffer]];
 }
 
 function fit({ key, focal35, actions, far }) {

@@ -27,6 +27,7 @@ core/      pure functions, shared by the browser and Node: no DOM, no files, no 
   codec.js     the 12-bit log-depth file format
   measure.js   the measuring tool: anchors from marks, two estimates joined by how far each can be trusted, a range per reading
   optics.js    thin-lens blur in 35 mm-equivalent terms
+  zero.js      where infinity lies in the network's relative depth, from the angles between flat surfaces
   exif.js      read metadata (JPEG, PNG, WebP); clean it out losslessly; shift EXIF dates in place
   sun.js       NOAA solar position; times at a given altitude
   shadow.js    the sun's altitude from the sun itself or from a shadow, with uncertainty
@@ -92,13 +93,26 @@ the photographs themselves are not part of this repository.
   small model is better on the kilometre-range photographs. Inside the tool, with three anchors, that advantage nearly
   vanishes (median error 4.7% with either; only at 40–100 m 4.3% against 7.0%), for three times the download, so the
   network was not changed.
+- `node cli/bench-zero.mjs` — where the blur renderer puts infinity in the network's map (`core/zero.js`), against
+  DIODE's laser truth. The renderer used to take the farthest thing in the frame as infinitely far, which drew the
+  blur a median 3.9 times too strong indoors (focus at the median depth; 90th percentile 7.3 times) and 1.4 times
+  outdoors. Now the zero is the one under which the scene's flat surfaces meet at right angles at the photograph's
+  focal length, with a prior from DIODE when the scene has too few of them: indoors (41 images) the median factor is
+  1.30 and 61% of images are within ×/÷ 1.5 (before: 12%); outdoors (69) 0.99 and 68% (before: 55%). Indoors the
+  estimate still falls short of the truth more often than not: in those scans the network's own planes meet at right
+  angles closer to the old zero.
 - `node cli/gate-aperture.mjs` — the aperture tool against real pairs: seven scenes of the RealBokeh dataset
-  (CC BY-NC-SA, used locally, not redistributed) photographed at f/11 and f/2.8 from a tripod. The f/11 frame goes
-  through the page's own renderer and is compared with the real f/2.8 frame, block by block, as the blur that best
-  turns one into the other. Where the lens blurred, the simulation's blur is 1.0 to 1.5 times the lens's in five
-  scenes (right for a far background behind a near subject, too strong on surfaces receding through the middle
-  distance); 2.4 times in one scene whose recorded focus distance is in doubt; and one scene fails outright: the focus
-  is on a twig the depth map does not see, so everything is blurred.
+  (CC BY-NC-SA, used locally, not redistributed) photographed at f/11 and f/2.8 from a tripod, with the recorded focus
+  distance typed in. The f/11 frame goes through the page's own renderer and is compared with the real f/2.8 frame,
+  block by block, as the blur that best turns one into the other. Where the lens blurred, the simulation's blur is
+  1.0 to 1.2 times the lens's in five scenes (before the zero above: 1.0 to 1.5) and 1.75 times in one whose recorded
+  focus distance is in doubt (before: 2.4). One scene fails outright: the focus is on a twig the depth map does not
+  see, so everything is blurred.
+  A handheld f/11 and f/2.8 pair from an EOS R5 at 24 mm (a museum wall, manual focus, focus distance about 5.8 m from
+  the floor line): where the real f/2.8 frame kept its detail, the simulation lost more than one stop of it in 17% of
+  blocks (before: 36%), and on the near floor it blurs about one stop more than the lens (before: five, at the tool's
+  limit). With the focus distance left at the tool's guess (1.4 m at 24 mm) the near floor is still far too blurred:
+  the focus distance is the input that matters most, and the tool can only guess it.
 
 Not measured: anything on a phone; Firefox and Safari.
 

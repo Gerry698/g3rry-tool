@@ -96,7 +96,7 @@ export default {
   'aperture.exported': ['已导出 {w} × {h}。', 'Exported at {w} × {h}.'],
   'aperture.export.failed': ['导出失败。', 'Export failed.'],
   'aperture.nothing': ['原片（等效 ƒ/{eq}）已经比这个设置更虚，虚化只能加不能减。', 'The original (ƒ/{eq} equivalent) is already blurrier than this setting; blur can be added, not removed.'],
-  'aperture.capped': ['最远处的虚化已达到本工具的上限（长边的 14%）。', 'The strongest blur has hit this tool\'s limit (14% of the long side).'],
+  'aperture.capped': ['最强的虚化已达到本工具的上限（长边的 14%）。', 'The strongest blur has hit this tool\'s limit (14% of the long side).'],
   'aperture.nowebgl': ['这个浏览器不支持 WebGL2，无法渲染虚化。', 'This browser lacks WebGL2, which the blur renderer needs.'],
   'aperture.limits.title': ['它做不到的', 'What it cannot do'],
   'aperture.limits': ['只能加虚化，原片已经虚掉的地方救不回来。单张照片看不到主体背后，所以前景边缘可能有光晕；发丝、玻璃、镜面和水面倒影的深度会错。模拟假定原片就对焦在你点的位置。', 'It can only add blur: what the original lens blurred stays blurred. A single photograph does not show what is behind the subject, so foreground edges may show halos; hair, glass, mirrors and reflections get the wrong depth. The simulation assumes the original was focused where you clicked.'],

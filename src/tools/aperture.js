@@ -12,7 +12,20 @@ import { png16 } from '../../core/files.js';
 
 const MAX_RADIUS = .07;   // largest blur radius drawn, as a fraction of the long side
 const state = { key: null, focus: [.5, .5], aperture: 1.8, format: 'full', blades: 0, highlight: 1.5, split: 0, focal35: 26, sourceAperture: 1.8, sourceCrop: 3.6, subject: 1.5, subjectTouched: false, kind: 'phone', known: false };
-let renderer = null, depth = null, running = 0, alive = false;
+let renderer = null, depth = null, depthFocal = null, running = 0, alive = false;
+
+// The depth map's zero depends on the focal length (core/zero.js): after the visitor changes it, fetch the map again
+// (the worker keeps the expensive part). Returns false when something newer has taken over.
+async function rezero(app) {
+  const photo = app.photo, focal = state.focal35;
+  try {
+    const inverse = await inverseFor(photo, focal);
+    if (!alive || app.photo !== photo || state.focal35 !== focal) return false;
+    depth = inverse; depthFocal = focal;
+    if (renderer) renderer.setDepth(depth.inv, depth.width, depth.height);
+    return true;
+  } catch (error) { if (!error.superseded) console.error(error); return false; }
+}
 
 function adopt(photo) {
   if (state.key === photo.key) return;
@@ -58,6 +71,7 @@ export default {
     const out = { eq: h('output'), blur: h('output'), dof: h('output'), note: h('p', { class: 'note' }), stop: h('output'), subject: null };
     const refresh = () => {
       if (!depth || !renderer) return;
+      if (depthFocal !== state.focal35) { rezero(app).then(fresh => { if (fresh) refresh(); }); return; }
       const { o, tiles } = apply();
       renderer.setView({ split: state.split });
       out.eq.textContent = 'ƒ/' + state.aperture + (o.crop !== 1 ? ' → ƒ/' + +o.targetEq.toFixed(1) + ' eq.' : '');
@@ -146,9 +160,9 @@ export default {
         const info = await app.withModel(() => depthFor(photo));
         // Another photograph was opened meanwhile: asking again for this one would restart the network on it.
         if (!alive || app.photo !== photo) return;
-        const inverse = await inverseFor(photo);
+        const focal = state.focal35, inverse = await inverseFor(photo, focal);
         if (!alive || app.photo !== photo) return;
-        depth = inverse;
+        depth = inverse; depthFocal = focal;
         if (!renderer) renderer = new DepthOfField(viewer.gl);
         const size = () => { const dpr = viewer.dpr || 1; viewer.gl.width = Math.round(viewer.width * dpr); viewer.gl.height = Math.round(viewer.height * dpr); };
         size();
@@ -172,9 +186,10 @@ export default {
     for (let waited = 0; (!depth || !renderer || app.photo.key !== state.key) && waited < 600; waited++) await new Promise(resolve => setTimeout(resolve, 100));
     if (!depth || !renderer) throw new Error('the depth model is not ready');
     Object.assign(state, settings, { subjectTouched: true, split: 0 });
+    if (depthFocal !== state.focal35 && !await rezero(app)) throw new Error('the depth map could not be refreshed');
     const { o, tiles } = apply(), k = Math.min(1, long / Math.max(app.photo.width, app.photo.height));
     renderer.setView({ split: 0 });
     const canvas = await renderer.render(Math.round(app.photo.width * k), Math.round(app.photo.height * k));
-    return { blob: await new Promise(resolve => canvas.toBlob(resolve, 'image/png')), optics: { gain: o.gain, focus: o.inv, k1: o.k1, k0: o.k0, largest: tiles.largest }, width: canvas.width, height: canvas.height };
+    return { blob: await new Promise(resolve => canvas.toBlob(resolve, 'image/png')), optics: { gain: o.gain, focus: o.inv, k1: o.k1, k0: o.k0, largest: tiles.largest, zero: depth.zero }, width: canvas.width, height: canvas.height };
   }
 };

@@ -37,11 +37,12 @@ export function depthFor(photo) {
 // The worker keeps one photograph. A request that was waiting for an earlier one when the visitor opened another is
 // dropped here (callers ignore `superseded`), not sent on to fail against the new photograph's data.
 function latest(photo) { if (current.key !== photo.key) throw Object.assign(new Error('superseded'), { superseded: true }); }
-// Edge-snapped inverse depth for the blur renderer. -> { inv, width, height }
-export async function inverseFor(photo) {
+// Edge-snapped inverse depth for the blur renderer, its zero placed for the given 35 mm-equivalent focal length.
+// -> { inv, width, height, zero }
+export async function inverseFor(photo, focal35) {
   await depthFor(photo);
   latest(photo);
-  if (!current.inverse) current.inverse = call('inverse', { key: photo.key });
+  if (!current.inverse || current.focal35 !== focal35) { current.inverse = call('inverse', { key: photo.key, focal35 }); current.focal35 = focal35; }
   return current.inverse;
 }
 export const benchFor = (photo, netLong, runs) => call('bench', { key: photo.key, netLong, runs });
