@@ -40,6 +40,29 @@ test('metadata is read, and a cleaned copy carries none of it', async () => {
   assert.ok(a.equals(b));
 });
 
+test('HEIF (AVIF here) keeps EXIF as an item: it is found, GPS included', async () => {
+  const pixels = Buffer.alloc(64 * 48 * 3, 90);
+  const avif = arrayBuffer(await sharp(pixels, { raw: { width: 64, height: 48, channels: 3 } }).withExif({
+    IFD0: { Make: 'Maker', Model: 'Maker One' }, IFD2: { DateTimeOriginal: '2024:03:09 23:59:30' },
+    IFD3: { GPSLatitudeRef: 'S', GPSLatitude: '33/1 51/1 3600/100', GPSLongitudeRef: 'E', GPSLongitude: '151/1 12/1 0/1' }
+  }).avif().toBuffer());
+  const meta = readMetadata(avif);
+  assert.equal(meta.format, 'avif');
+  assert.deepEqual([meta.width, meta.height], [64, 48]);
+  assert.equal(meta.exif.camera, 'Maker One');
+  assert.equal(meta.exif.taken, '2024-03-09T23:59:30');
+  assert.ok(Math.abs(meta.exif.gps.lat + 33.86) < 1e-6 && Math.abs(meta.exif.gps.lon - 151.2) < 1e-6);
+  assert.ok(meta.parts.some(part => part.kind === 'exif'));
+  // Not rewritten in place: the tool re-encodes the pixels instead.
+  assert.equal(stripMetadata(avif), null);
+  // The same container named as HEIC (what an iPhone writes) is read the same way.
+  const heic = new Uint8Array(avif.slice(0)), text = new TextDecoder('latin1').decode(heic.subarray(0, 40));
+  for (let at = text.indexOf('avif'); at >= 0; at = text.indexOf('avif', at + 1)) heic.set([0x68, 0x65, 0x69, 0x63], at);
+  const meta2 = readMetadata(heic.buffer);
+  assert.equal(meta2.format, 'heic');
+  assert.equal(meta2.exif.camera, 'Maker One');
+});
+
 test('a sideways JPEG keeps only its orientation when cleaned', async () => {
   const file = await fixture(6);
   assert.equal(readMetadata(file).exif.orientation, 6);

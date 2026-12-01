@@ -193,7 +193,7 @@ function render() {
 
   // 4. The batch
   const rows = batchRows(), offsetInput = h('input', { type: 'text', value: signed(state.offset), onchange: event => { const v = parseSigned(event.target.value); if (v == null) app.say(t('time.offset.bad'), true); else { state.offset = v; state.offsetFrom = ''; render(); } } });
-  const add = h('input', { type: 'file', accept: 'image/*', multiple: true, onchange: event => batch(app, event.target.files) });
+  const add = h('input', { type: 'file', accept: 'image/*,.heic,.heif,.avif,.dng,.cr2,.cr3,.nef,.arw,.raf,.orf,.rw2,.pef,.srw', multiple: true, onchange: event => batch(app, event.target.files) });
   const card = h('div', { class: 'card' }, h('h3', { i18n: 'time.batch' }), h('p', { class: 'note', i18n: 'time.batch.how' }),
     h('div', { class: 'field' }, h('label', { i18n: 'time.offset' }), offsetInput), state.offsetFrom ? h('p', { class: 'note good' }, state.offsetFrom) : null, add);
   if (rows.length) put(card, 

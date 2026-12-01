@@ -25,16 +25,18 @@ function nextSteps() {
 
 export default {
   enter(app) {
-    const { photo, panel } = app;
+    const { panel } = app, blind = !app.photo && app.blind, photo = app.photo || blind;
     if (!photo) {
       put(panel, h('div', { class: 'card' }, h('h2', { i18n: 'check.title' }), h('p', { class: 'lede', i18n: 'check.intro' })), nextSteps());
       return;
     }
-    const { meta } = photo, e = meta.exif || {}, found = findings(meta), f35 = focal35(e);
+    // A file whose picture the browser cannot decode (a camera raw file, HEIC outside Safari): its metadata only.
+    const { meta } = photo, e = meta.exif || {}, found = findings(meta), f35 = focal35(e), w = blind ? meta.width || '?' : photo.width, hh = blind ? meta.height || '?' : photo.height;
     const head = h('div', { class: 'card' }, h('h2', { i18n: 'check.title' }),
       h('p', { class: 'big' }, found.length ? String(found.length) : '0', ' ', h('small', {}, t(found.length ? 'check.count' : 'check.clean'))),
       found.length ? h('div', { class: 'buttons' }, found.map(key => h('span', { class: 'pill ' + (['leak.place', 'leak.identity', 'leak.thumbnail'].includes(key) ? 'hot' : ''), i18n: key }))) : null,
-      h('p', { class: 'note' }, t('check.file', { name: photo.name, format: meta.format.toUpperCase(), size: bytes(photo.buffer.byteLength), w: photo.width, h: photo.height })));
+      h('p', { class: 'note' }, t('check.file', { name: photo.name, format: meta.format.toUpperCase(), size: bytes(photo.buffer.byteLength), w, h: hh })),
+      blind ? h('p', { class: 'note warn', i18n: 'check.blind' }) : null);
     put(panel, head);
 
     if (e.gps) {
@@ -62,6 +64,7 @@ export default {
       put(panel, card);
     }
 
+    if (blind) return;
     const result = h('div', { class: 'group' });
     const clean = async () => {
       const stripped = stripMetadata(photo.buffer);

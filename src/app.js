@@ -14,6 +14,8 @@ const tools = { check, aperture, measure, time };
 const viewer = new Viewer($('#viewer')), panel = $('#panel'), status = $('#status'), meter = $('#meter');
 const app = {
   viewer, panel, photo: null, active: null,
+  // A file whose picture could not be decoded but whose metadata could be read (see take): the check-up shows it.
+  blind: null,
   // A line under the photograph: what is happening, or what went wrong.
   say(text, bad = false) { status.textContent = text || ''; status.classList.toggle('bad', bad); },
   progress(fraction) { meter.hidden = fraction == null; if (fraction != null) meter.firstElementChild.style.width = Math.round(fraction * 100) + '%'; },
@@ -38,21 +40,38 @@ function show(name) {
   document.title = t('tab.' + name) + ' · ' + t('brand') + ' · tool.g3rry.com';
 }
 
+// Camera raw files: browsers (except Safari, for some) cannot decode their pictures, and often give them no type.
+const RAW = /\.(dng|cr2|cr3|crw|nef|nrw|arw|srf|sr2|raf|orf|rw2|pef|srw|x3f|3fr|iiq|erf|kdc|dcr|mos|mrw|rwl|raw)$/i;
+
 async function take(files) {
-  files = [...files].filter(file => file && (file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|avif|tiff?)$/i.test(file.name)));
+  files = [...files].filter(file => file && (file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|avif|tiff?)$/i.test(file.name) || RAW.test(file.name)));
   if (!files.length) return;
   // The time tool takes a whole batch (it reads only the metadata); everything else works on one photograph.
   if (app.active === 'time' && files.length > 1) return tools.time.batch(app, files);
   app.say(t('photo.opening'));
   try {
     app.photo = await openPhoto(files[0]);
+    app.blind = null;
     viewer.setPhoto(app.photo);
     $('#another').hidden = false;
     app.say('');
     for (const tool of Object.values(tools)) tool.photo?.(app);
     show(app.active);
   } catch (error) {
-    app.say(t(error.message === 'decode' ? 'photo.undecodable' : 'photo.failed'), true);
+    const raw = RAW.test(files[0].name), meta = error.meta;
+    // The picture cannot be decoded, but what the file carries can still be read: the check-up shows that alone.
+    if (error.message === 'decode' && meta && (meta.exif || meta.parts.length)) {
+      app.photo = null;
+      app.blind = { name: files[0].name || 'photo', type: files[0].type, buffer: await files[0].arrayBuffer(), meta, raw };
+      viewer.setPhoto(null);
+      $('#another').hidden = false;
+      for (const tool of Object.values(tools)) tool.photo?.(app);
+      // The check-up repeats the reason in its panel: switching tabs clears this line.
+      if (app.active === 'check') show('check'); else app.go('check');
+      app.say(t(raw ? 'photo.raw' : 'photo.undecodable.meta'), true);
+      return;
+    }
+    app.say(t(error.message !== 'decode' ? 'photo.failed' : raw ? 'photo.raw.nothing' : 'photo.undecodable'), true);
     if (error.message !== 'decode') console.error(error);
   }
 }

@@ -7,35 +7,44 @@ const startsWith = (view, offset, text) => offset + text.length <= view.byteLeng
 const first = value => Array.isArray(value) ? value[0] : value;
 
 // ---- TIFF / EXIF ---------------------------------------------------------------------------------------------------
+// One TIFF structure starting at `t` (its own byte order): ifd(offset) reads a directory, offsets relative to `t`.
+function tiffAt(view, t, end) {
+  const le = view.getUint16(t) === 0x4949;
+  if (!le && view.getUint16(t) !== 0x4d4d) return null;
+  const u16 = o => view.getUint16(t + o, le), u32 = o => view.getUint32(t + o, le), s32 = o => view.getInt32(t + o, le);
+  const sizes = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+  const ifd = o => {
+    const tags = {}, at = {}, bytes = {};
+    if (!o || t + o + 2 > end) return { tags, at, bytes, next: 0 };
+    const n = u16(o);
+    for (let i = 0; i < n; i++) {
+      const e = o + 2 + i * 12;
+      if (t + e + 12 > end) break;
+      const tag = u16(e), type = u16(e + 2), count = u32(e + 4), size = (sizes[type] || 1) * count, vo = size > 4 ? u32(e + 8) : e + 8;
+      if (t + vo + size > end) continue;
+      at[tag] = t + vo; bytes[tag] = size;
+      if (type === 2) tags[tag] = ascii(view, t + vo, count).trim();
+      else if (type === 3) tags[tag] = count === 1 ? u16(vo) : Array.from({ length: Math.min(count, 16) }, (_, k) => u16(vo + 2 * k));
+      else if (type === 4 || type === 13) tags[tag] = count === 1 ? u32(vo) : Array.from({ length: Math.min(count, 16) }, (_, k) => u32(vo + 4 * k));
+      else if (type === 5) tags[tag] = Array.from({ length: Math.min(count, 16) }, (_, k) => u32(vo + 8 * k) / (u32(vo + 8 * k + 4) || 1));
+      else if (type === 10) tags[tag] = Array.from({ length: Math.min(count, 16) }, (_, k) => s32(vo + 8 * k) / (s32(vo + 8 * k + 4) || 1));
+      else if (type === 1 || type === 7) tags[tag] = count === 1 ? view.getUint8(t + vo) : null;
+    }
+    const nextAt = o + 2 + n * 12;
+    return { tags, at, bytes, next: t + nextAt + 4 <= end ? u32(nextAt) : 0 };
+  };
+  return { ifd, first: u32(4) };
+}
 // `t` is where the TIFF header starts in the file. Returns the fields worth showing, plus `where`: absolute file offsets
 // of the ASCII date strings, so a clock correction can rewrite them in place.
-export function readTiff(view, t, end = view.byteLength) {
+// `split` is for containers that keep the EXIF and GPS directories as TIFF structures of their own (Canon CR3):
+// { exif: [start, end], gps: [start, end] }, each read as the first directory of its structure.
+export function readTiff(view, t, end = view.byteLength, split = {}) {
   try {
-    const le = view.getUint16(t) === 0x4949;
-    if (!le && view.getUint16(t) !== 0x4d4d) return null;
-    const u16 = o => view.getUint16(t + o, le), u32 = o => view.getUint32(t + o, le), s32 = o => view.getInt32(t + o, le);
-    const sizes = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
-    const ifd = o => {
-      const tags = {}, at = {}, bytes = {};
-      if (!o || t + o + 2 > end) return { tags, at, bytes, next: 0 };
-      const n = u16(o);
-      for (let i = 0; i < n; i++) {
-        const e = o + 2 + i * 12;
-        if (t + e + 12 > end) break;
-        const tag = u16(e), type = u16(e + 2), count = u32(e + 4), size = (sizes[type] || 1) * count, vo = size > 4 ? u32(e + 8) : e + 8;
-        if (t + vo + size > end) continue;
-        at[tag] = t + vo; bytes[tag] = size;
-        if (type === 2) tags[tag] = ascii(view, t + vo, count).trim();
-        else if (type === 3) tags[tag] = count === 1 ? u16(vo) : Array.from({ length: Math.min(count, 16) }, (_, k) => u16(vo + 2 * k));
-        else if (type === 4) tags[tag] = count === 1 ? u32(vo) : Array.from({ length: Math.min(count, 16) }, (_, k) => u32(vo + 4 * k));
-        else if (type === 5) tags[tag] = Array.from({ length: Math.min(count, 16) }, (_, k) => u32(vo + 8 * k) / (u32(vo + 8 * k + 4) || 1));
-        else if (type === 10) tags[tag] = Array.from({ length: Math.min(count, 16) }, (_, k) => s32(vo + 8 * k) / (s32(vo + 8 * k + 4) || 1));
-        else if (type === 1 || type === 7) tags[tag] = count === 1 ? view.getUint8(t + vo) : null;
-      }
-      const nextAt = o + 2 + n * 12;
-      return { tags, at, bytes, next: t + nextAt + 4 <= end ? u32(nextAt) : 0 };
-    };
-    const zero = ifd(u32(4)), ex = ifd(zero.tags[0x8769]), gps = zero.tags[0x8825] ? ifd(zero.tags[0x8825]) : null, one = zero.next ? ifd(zero.next) : null;
+    const main = tiffAt(view, t, end);
+    if (!main) return null;
+    const own = range => { const r = range && tiffAt(view, range[0], range[1]); return r ? r.ifd(r.first) : null; };
+    const zero = main.ifd(main.first), ex = own(split.exif) || main.ifd(zero.tags[0x8769]), gps = own(split.gps) || (zero.tags[0x8825] ? main.ifd(zero.tags[0x8825]) : null), one = zero.next ? main.ifd(zero.next) : null;
     const i0 = zero.tags, e = ex.tags, exposure = first(e[0x829a]);
     const stamp = text => text && /^\d{4}:\d{2}:\d{2} \d{2}:\d{2}:\d{2}/.test(text) ? text.slice(0, 19).replace(/^(\d{4}):(\d{2}):(\d{2}) /, '$1-$2-$3T') : null;
     const make = i0[0x10f] || '', model = i0[0x110] || '';
@@ -59,6 +68,9 @@ export function readTiff(view, t, end = view.byteLength) {
       pixelWidth: e[0xa002] || null, pixelHeight: e[0xa003] || null,
       focalPlaneXRes: first(e[0xa20e]) || null, focalPlaneUnit: e[0xa210] || null,
       gps: null, thumbnail: null,
+      // For a bare TIFF (DNG): what the main directory carries besides the picture, and the picture's size.
+      inMain: { xmp: zero.bytes[0x2bc] || 0, xmpAt: zero.at[0x2bc], iptc: zero.bytes[0x83bb] || 0, icc: zero.bytes[0x8773] || 0, makernote: zero.bytes[0xc634] || 0, exif: Object.values(ex.bytes).reduce((s, v) => s + v + 12, 0) },
+      mainWidth: null, mainHeight: null, dng: zero.at[0xc612] !== undefined,
       where: [[0x132, zero], [0x9003, ex], [0x9004, ex]].filter(([tag, dir]) => stamp(dir.tags[tag]) && dir.bytes[tag] >= 19).map(([tag, dir]) => ({ tag, offset: dir.at[tag] }))
     };
     if (gps && gps.tags[2] && gps.tags[4]) {
@@ -70,6 +82,12 @@ export function readTiff(view, t, end = view.byteLength) {
       }
     }
     if (one && one.tags[0x201] && one.tags[0x202] && t + one.tags[0x201] + one.tags[0x202] <= end) out.thumbnail = { offset: t + one.tags[0x201], length: one.tags[0x202] };
+    // The picture's own size in a bare TIFF: the largest image among the main directory and its sub-directories (a DNG
+    // keeps a small preview in the main one and the raw image in a sub-directory).
+    for (const dir of [zero, ...[].concat(zero.tags[0x14a] || []).slice(0, 8).map(o => main.ifd(o))]) {
+      const w = first(dir.tags[0x100]), h = first(dir.tags[0x101]);
+      if (w && h && w * h > (out.mainWidth || 0) * (out.mainHeight || 0)) { out.mainWidth = w; out.mainHeight = h; }
+    }
     return out;
   } catch { return null; }
 }
@@ -83,9 +101,9 @@ export function readMetadata(buffer) {
   if (view.getUint16(0) === 0xffd8) readJpeg(view, out);
   else if (view.getUint32(0) === 0x89504e47) readPng(view, out);
   else if (startsWith(view, 0, 'RIFF') && startsWith(view, 8, 'WEBP')) readWebp(view, out);
-  else if (startsWith(view, 4, 'ftyp')) out.format = /^(avif|avis)/.test(ascii(view, 8, 4)) ? 'avif' : /^(heic|heix|hevc|mif1|msf1)/.test(ascii(view, 8, 4)) ? 'heic' : 'iso-media';
+  else if (startsWith(view, 4, 'ftyp')) { try { readIsoMedia(view, out); } catch { /* a damaged container: report what was found */ } }
   else if (startsWith(view, 0, 'GIF8')) out.format = 'gif';
-  else if (view.getUint16(0) === 0x4949 || view.getUint16(0) === 0x4d4d) { out.format = 'tiff'; out.exif = readTiff(view, 0); }
+  else if (view.getUint16(0) === 0x4949 || view.getUint16(0) === 0x4d4d) readBareTiff(view, out);
   if (out.exif) {
     if (out.exif.makerNoteBytes) out.parts.push({ kind: 'makernote', bytes: out.exif.makerNoteBytes, inside: 'exif' });
     if (out.exif.thumbnail) out.parts.push({ kind: 'thumbnail', bytes: out.exif.thumbnail.length, inside: 'exif' });
@@ -139,6 +157,113 @@ function readJpeg(view, out) {
     const end = jpegEnd(view, scan + 2 + view.getUint16(scan + 2));
     // Whatever follows the image: a second frame, a depth map, a short video (motion photos), a maker's trailer.
     if (view.byteLength - end > 16) out.parts.push({ kind: 'trailer', bytes: view.byteLength - end });
+  }
+}
+// A bare TIFF: a scan, or a raw file in the TIFF family (DNG, and the same layout in several cameras' raw formats).
+function readBareTiff(view, out) {
+  out.format = 'tiff';
+  const e = out.exif = readTiff(view, 0);
+  if (!e) return;
+  if (e.dng) out.format = 'dng';
+  out.width = e.pixelWidth || e.mainWidth || 0; out.height = e.pixelHeight || e.mainHeight || 0;
+  const m = e.inMain;
+  if (e.camera || e.taken || e.gps) out.parts.push({ kind: 'exif', bytes: m.exif });
+  if (m.xmp) { out.parts.push({ kind: 'xmp', bytes: m.xmp }); out.xmp = new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset + m.xmpAt, m.xmp)); }
+  if (m.iptc) out.parts.push({ kind: 'iptc', bytes: m.iptc });
+  if (m.icc) out.parts.push({ kind: 'icc', bytes: m.icc });
+  if (m.makernote) out.parts.push({ kind: 'makernote', bytes: m.makernote, name: 'DNGPrivateData' });
+}
+
+// ISO base media files: HEIF (HEIC, AVIF) and Canon CR3. Boxes are walked, never decoded.
+function* boxes(view, start, end) {
+  for (let o = start; o + 8 <= end;) {
+    let size = view.getUint32(o), header = 8;
+    if (size === 1) { if (o + 16 > end) return; size = Number(view.getBigUint64(o + 8)); header = 16; }
+    else if (size === 0) size = end - o;
+    if (size < header || o + size > end) return;
+    yield { type: String.fromCharCode(view.getUint8(o + 4), view.getUint8(o + 5), view.getUint8(o + 6), view.getUint8(o + 7)), start: o, body: o + header, end: o + size };
+    o += size;
+  }
+}
+const hex = (view, offset, length) => Array.from({ length }, (_, i) => view.getUint8(offset + i).toString(16).padStart(2, '0')).join('');
+const CANON_META = '85c0b687820f11e08111f4ce462b6a48', CANON_PREVIEW = 'eaf42b5e1c984b88b9fbb7dc406e4d16';
+function readIsoMedia(view, out) {
+  const ftyp = boxes(view, 0, view.byteLength).next().value, brands = [];
+  for (let o = ftyp.body; o + 4 <= ftyp.end; o += 4) if (o !== ftyp.body + 4) brands.push(ascii(view, o, 4).trim());
+  out.format = brands[0] === 'crx' ? 'cr3' : brands.some(b => b === 'avif' || b === 'avis') ? 'avif' : brands.some(b => /^(heic|heix|hevc|heim|heis|mif1|msf1)$/.test(b)) ? 'heic' : 'iso-media';
+  for (const box of boxes(view, ftyp.end, view.byteLength)) {
+    if (box.type === 'meta') readHeif(view, out, box);
+    else if (box.type === 'moov' && out.format === 'cr3') readCr3(view, out, box);
+    else if (box.type === 'uuid' && box.end - box.body > 16 && hex(view, box.body, 16) === CANON_PREVIEW) out.parts.push({ kind: 'thumbnail', bytes: box.end - box.start, name: 'PRVW' });
+  }
+}
+// HEIF keeps EXIF and XMP as items: `iinf` names them, `iloc` says where their bytes are. An EXIF item starts with the
+// distance from its fifth byte to the TIFF header.
+function readHeif(view, out, meta) {
+  const items = new Map(), places = new Map();
+  let idat = 0;
+  const cstring = (o, end) => { let s = ''; while (o < end && view.getUint8(o)) s += String.fromCharCode(view.getUint8(o++)); return [s, o + 1]; };
+  for (const box of boxes(view, meta.body + 4, meta.end)) {
+    if (box.type === 'iinf') {
+      const version = view.getUint8(box.body);
+      for (const entry of boxes(view, box.body + 4 + (version === 0 ? 2 : 4), box.end)) {
+        const v = view.getUint8(entry.body);
+        if (entry.type !== 'infe' || v < 2) continue;
+        let p = entry.body + 4;
+        const id = v === 2 ? view.getUint16(p) : view.getUint32(p);
+        p += (v === 2 ? 2 : 4) + 2;
+        const type = ascii(view, p, 4), [, afterName] = cstring(p + 4, entry.end);
+        items.set(id, { type, content: type === 'mime' ? cstring(afterName, entry.end)[0] : '' });
+      }
+    } else if (box.type === 'iloc') {
+      const version = view.getUint8(box.body);
+      let p = box.body + 4;
+      const read = n => { let x = 0; for (let k = 0; k < n; k++) x = x * 256 + view.getUint8(p + k); p += n; return x; };
+      const a = read(1), b = read(1), offsetSize = a >> 4, lengthSize = a & 15, baseSize = b >> 4, indexSize = version >= 1 ? b & 15 : 0;
+      const count = read(version < 2 ? 2 : 4);
+      for (let i = 0; i < count && p < box.end; i++) {
+        const id = read(version < 2 ? 2 : 4), method = version >= 1 ? read(2) & 15 : 0;
+        read(2);
+        const base = read(baseSize), extents = [];
+        for (let k = read(2); k > 0; k--) { if (indexSize) read(indexSize); const offset = read(offsetSize); extents.push([base + offset, read(lengthSize)]); }
+        places.set(id, { method, extents });
+      }
+    } else if (box.type === 'idat') idat = box.body;
+    else if (box.type === 'iprp') {
+      // The picture's size: the largest `ispe` (a grid image lists its tiles' smaller sizes too).
+      for (const ipco of boxes(view, box.body, box.end)) if (ipco.type === 'ipco') for (const prop of boxes(view, ipco.body, ipco.end))
+        if (prop.type === 'ispe') { const w = view.getUint32(prop.body + 4), h = view.getUint32(prop.body + 8); if (w * h > out.width * out.height) { out.width = w; out.height = h; } }
+    }
+  }
+  for (const [id, item] of items) {
+    const place = places.get(id);
+    if (!place || !place.extents.length || place.method > 1) continue;
+    const [offset, length] = place.extents[0], start = offset + (place.method === 1 ? idat : 0), bytes = place.extents.reduce((s, [, n]) => s + n, 0);
+    if (start + length > view.byteLength || length < 8) continue;
+    if (item.type === 'Exif') {
+      let tiff = start + 4 + view.getUint32(start);
+      if (tiff + 8 > start + length || !(view.getUint16(tiff) === 0x4949 || view.getUint16(tiff) === 0x4d4d)) tiff = startsWith(view, start + 4, 'Exif\0\0') ? start + 10 : start + 4;
+      if (!out.exif) out.exif = readTiff(view, tiff, start + length);
+      out.parts.push({ kind: 'exif', bytes });
+    } else if (item.type === 'mime' && /xmp|rdf/i.test(item.content)) {
+      out.parts.push({ kind: 'xmp', bytes });
+      out.xmp = (out.xmp || '') + new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset + start, length));
+    }
+  }
+}
+// Canon CR3: inside `moov`, a box of Canon's own holds the TIFF directories as separate structures (CMT1 the main one,
+// CMT2 EXIF, CMT3 the maker note, CMT4 GPS) and a small preview (THMB); a larger preview sits in a box of its own.
+function readCr3(view, out, moov) {
+  for (const box of boxes(view, moov.body, moov.end)) {
+    if (box.type !== 'uuid' || box.end - box.body <= 16 || hex(view, box.body, 16) !== CANON_META) continue;
+    const parts = {};
+    for (const inner of boxes(view, box.body + 16, box.end)) parts[inner.type] = [inner.body, inner.end];
+    const size = name => parts[name] ? parts[name][1] - parts[name][0] : 0;
+    if (parts.CMT1) out.exif = readTiff(view, parts.CMT1[0], parts.CMT1[1], { exif: parts.CMT2, gps: parts.CMT4 });
+    if (out.exif) { out.width = out.exif.pixelWidth || out.exif.mainWidth || 0; out.height = out.exif.pixelHeight || out.exif.mainHeight || 0; }
+    if (size('CMT1') + size('CMT2') + size('CMT4')) out.parts.push({ kind: 'exif', bytes: size('CMT1') + size('CMT2') + size('CMT4') });
+    if (size('CMT3')) out.parts.push({ kind: 'makernote', bytes: size('CMT3') });
+    if (size('THMB')) out.parts.push({ kind: 'thumbnail', bytes: size('THMB'), name: 'THMB' });
   }
 }
 function readPng(view, out) {
