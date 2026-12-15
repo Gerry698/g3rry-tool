@@ -8,7 +8,7 @@ function start() {
   if (worker) return;
   worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => {
-    if (data.type === 'progress') { for (const listener of progressListeners) listener(data.loaded, data.total); return; }
+    if (data.type === 'progress') { for (const listener of progressListeners) listener(data); return; }
     if (data.type === 'note') { notes.push(data.text); console.warn(data.text); return; }
     const entry = waiting.get(data.id);
     if (!entry) return;
@@ -22,6 +22,8 @@ function call(type, payload, transfer) {
   return new Promise((resolve, reject) => { const id = ++sequence; waiting.set(id, { resolve, reject }); worker.postMessage({ id, type, payload }, transfer || []); });
 }
 
+// listener({ phase: 'download' | 'start' | 'ready', loaded, total, found, kept }): bytes on this device or in flight,
+// bytes an earlier visit had kept, and whether the browser is keeping them.
 export const onProgress = listener => { progressListeners.add(listener); return () => progressListeners.delete(listener); };
 export const engineNotes = () => notes;
 

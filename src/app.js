@@ -22,10 +22,27 @@ const app = {
   go(name) { location.hash = name; },
   // Tools ask for the model through this, so the download bar is shown in one place.
   async withModel(work) {
-    const stop = onProgress((loaded, total) => { app.progress(total ? loaded / total : 0); app.say(t('model.loading', { mb: (loaded / 1048576).toFixed(0), total: (total / 1048576).toFixed(0) })); });
+    keepStorage();
+    const mb = bytes => (bytes / 1048576).toFixed(0);
+    const stop = onProgress(({ phase, loaded, total, found, kept }) => {
+      const warn = kept === false ? ' ' + t('model.unkept') : '';
+      // Everything already on this device: no download line at all, not even a full one.
+      if (phase === 'download' && found >= total) phase = 'start';
+      if (phase === 'download') {
+        app.progress(total ? loaded / total : 0);
+        app.say(t(found > 0 && found < total ? 'model.resuming' : 'model.loading', { mb: mb(loaded), total: mb(total), found: mb(found) }) + warn, !!warn);
+      } else if (phase === 'start') { app.progress(null); app.say(t('model.starting') + warn, !!warn); }
+      else if (phase === 'ready') offline(kept ? 'foot.offline.model' : 'foot.offline.unkept');
+    });
     try { return await work(); } finally { stop(); app.progress(null); }
   }
 };
+
+// The model is tens of megabytes: ask the browser not to clear it when space runs low. Chrome decides by itself, Firefox
+// asks the visitor once, Safari keeps it for a site it has seen used.
+let asked = false;
+function keepStorage() { if (asked) return; asked = true; navigator.storage?.persisted?.().then(yes => yes || navigator.storage.persist()).catch(() => {}); }
+function offline(key) { const node = $('#offline'); node.dataset.i18n = key; node.textContent = t(key); }
 
 function show(name) {
   if (!tools[name]) name = 'check';
@@ -91,6 +108,8 @@ const paintLanguage = () => { langButton.textContent = language() === 'zh' ? 'EN
 langButton.addEventListener('click', () => setLanguage(language() === 'zh' ? 'en' : 'zh'));
 onLanguage(() => { paintLanguage(); show(app.active); });
 document.documentElement.lang = language() === 'zh' ? 'zh-CN' : 'en';
+// On a touch screen nothing is dragged: the empty frame says tap.
+if (matchMedia('(pointer: coarse)').matches) { $('#drop strong').dataset.i18n = 'drop.title.touch'; $('#drop span').dataset.i18n = 'drop.hint.touch'; }
 translate(document);
 paintLanguage();
 viewer.setPhoto(null);
@@ -98,7 +117,7 @@ show(location.hash.slice(1) || 'check');
 
 // Offline: after the first visit the page opens without a connection. Told to the visitor in the footer.
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
-  navigator.serviceWorker?.register('/sw.js').then(() => navigator.serviceWorker.ready).then(() => { const node = $('#offline'); node.dataset.i18n = 'foot.offline.yes'; node.textContent = t('foot.offline.yes'); }).catch(() => {});
+  navigator.serviceWorker?.register('/sw.js').then(() => navigator.serviceWorker.ready).then(() => { if ($('#offline').dataset.i18n === 'foot.offline.no') offline('foot.offline.yes'); }).catch(() => {});
 }
 // For tests driven from outside the page (and for the curious): the photograph can be handed in as a File.
 window.bench = { take, app, depth: () => import('./depth.js'), aperture: (settings, long) => aperture.drive(app, settings, long) };

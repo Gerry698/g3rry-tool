@@ -8,6 +8,8 @@ export default {
 
   'drop.title': ['把一张照片拖到这里', 'Drop a photograph here'],
   'drop.hint': ['或者点击选择，也可以直接粘贴。支持 JPEG、PNG、WebP；浏览器能解码的其他格式也行。', 'Or click to choose one, or paste. JPEG, PNG and WebP; other formats if your browser can decode them.'],
+  'drop.title.touch': ['点这里选一张照片', 'Tap to choose a photograph'],
+  'drop.hint.touch': ['JPEG、PNG、WebP 都可以；浏览器能解码的其他格式也行。', 'JPEG, PNG and WebP; other formats if your browser can decode them.'],
   'drop.promise': ['照片只在这个标签页里处理，不会上传到任何地方。', 'The photograph is processed in this tab only. It is not uploaded anywhere.'],
   'drop.another': ['换一张照片', 'Another photograph'],
   'photo.opening': ['正在打开照片…', 'Opening the photograph…'],
@@ -19,7 +21,10 @@ export default {
   'photo.raw.nothing': ['浏览器解不开 RAW 文件（CR3、NEF、ARW、DNG 等）的画面，也没读到它带的信息。从相机或电脑导出一张 JPEG 再试。', 'Browsers cannot decode the picture in a raw file (CR3, NEF, ARW, DNG…), and nothing could be read from this one. Export a JPEG from the camera or computer and try that.'],
   'photo.undecodable.meta': ['这个浏览器解码不了这种格式的画面（HEIC 需要 Safari），只能列出文件里带的信息。', 'This browser cannot decode the picture in that format (HEIC needs Safari); only what the file carries can be listed.'],
   'check.blind': ['画面没有解开，下面只是文件里带的信息；其他三个工具需要画面。浏览器里也做不出这种格式的干净副本：先导出成 JPEG，再拿 JPEG 来清理。', 'The picture was not decoded: below is only what the file carries, and the other three tools need the picture. A clean copy of this format cannot be made in the browser either: export a JPEG first and clean that.'],
-  'model.loading': ['正在下载深度模型 {mb} / {total} MB（只需一次，之后离线可用）…', 'Downloading the depth model, {mb} of {total} MB (once; it then works offline)…'],
+  'model.loading': ['正在下载深度模型 {mb} / {total} MB。每下完一段就存进本机，中途刷新或离开也不用从头再来。', 'Downloading the depth model, {mb} of {total} MB. Each piece is kept on this device as it arrives, so a reload does not start it over.'],
+  'model.resuming': ['接着上次下载深度模型 {mb} / {total} MB（本机已有 {found} MB）…', 'Continuing the depth model download, {mb} of {total} MB ({found} MB were already on this device)…'],
+  'model.starting': ['模型已在本机，正在启动深度网络（手机上可能要等一会儿）…', 'The model is on this device; starting the depth network (on a phone this can take a while)…'],
+  'model.unkept': ['这个浏览器不让本页保存文件（存储空间不足，或在无痕模式），下次打开还要重新下载。', 'This browser will not let the page keep files (storage full, or private browsing), so the next visit downloads it again.'],
   'depth.working': ['正在本机计算深度…', 'Estimating depth on this device…'],
   'depth.done': ['深度已算好（{device}，{ms} 毫秒）。预览会在 {passes} 遍内逐步变干净。', 'Depth ready ({device}, {ms} ms). The preview refines over {passes} passes.'],
   'depth.ready': ['深度已算好（{device}，{ms} 毫秒）。', 'Depth ready ({device}, {ms} ms).'],
@@ -35,7 +40,9 @@ export default {
   'foot.source': ['源代码', 'Source'],
   'foot.licenses': ['第三方许可', 'Third-party licences'],
   'foot.offline.no': ['离线缓存未启用', 'Offline cache not active'],
-  'foot.offline.yes': ['已可离线使用', 'Ready to work offline'],
+  'foot.offline.yes': ['页面已可离线打开', 'The page opens offline'],
+  'foot.offline.model': ['模型已存在本机，可离线使用', 'Model kept on this device; works offline'],
+  'foot.offline.unkept': ['模型没能存在本机', 'Model not kept on this device'],
 
   // F
   'check.title': ['这张照片会透露什么', 'What this photograph gives away'],

@@ -45,12 +45,30 @@ for (const file of files.filter(f => f.includes(path.sep + 'assets' + path.sep) 
 ok.push('no script of ours names another origin');
 
 const config = (await import(pathToFileURL(files.find(f => f.endsWith(path.join('src', 'config.js')))).href)).default;
-for (const [name, spec] of Object.entries(config.weights)) {
-  const file = path.join(dist, spec.url), found = await sha256(file);
-  if (found !== WEIGHTS[name].sha256) problems.push(name + ' weights do not match the pinned SHA-256');
-  else ok.push(name + ' weights match the pinned SHA-256 (' + (spec.bytes / 1048576).toFixed(1) + ' MB)');
+// A large file is published only as pieces: every piece present at its size, and the pieces in order are the file.
+async function assembled(blob) {
+  const hash = createHash('sha256'), count = Math.ceil(blob.bytes / blob.piece);
+  for (let i = 0; i < count; i++) {
+    const file = path.join(dist, blob.path, String(i).padStart(3, '0') + '.bin'), want = Math.min(blob.piece, blob.bytes - i * blob.piece);
+    const info = await stat(file).catch(() => null);
+    if (!info || info.size !== want) return null;
+    hash.update(await readFile(file));
+  }
+  return hash.digest('hex');
 }
-for (const need of ['transformers.min.js', 'ort-wasm-simd-threaded.asyncify.mjs', 'ort-wasm-simd-threaded.asyncify.wasm', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) if (!(await exists(path.join(dist, config.vendor, need)))) problems.push('runtime file missing: ' + need);
+for (const [name, spec] of Object.entries(config.weights)) {
+  const found = await assembled(spec);
+  if (found !== WEIGHTS[name].sha256) problems.push(name + ' weights: pieces missing or not the pinned file');
+  else ok.push(name + ' weights match the pinned SHA-256 (' + (spec.bytes / 1048576).toFixed(1) + ' MB in ' + Math.ceil(spec.bytes / spec.piece) + ' pieces)');
+}
+for (const [flavour, spec] of Object.entries(config.wasm)) {
+  const source = path.join(root, 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded' + (flavour === 'plain' ? '' : '.' + flavour) + '.wasm');
+  if (await assembled(spec) !== await sha256(source)) problems.push(flavour + ' WebAssembly runtime: pieces missing or not the installed file');
+  else ok.push(flavour + ' WebAssembly runtime is the installed file (' + (spec.bytes / 1048576).toFixed(1) + ' MB in ' + Math.ceil(spec.bytes / spec.piece) + ' pieces)');
+}
+for (const need of ['transformers.min.js', 'ort-wasm-simd-threaded.asyncify.mjs', 'ort-wasm-simd-threaded.mjs']) if (!(await exists(path.join(dist, config.vendor, need)))) problems.push('runtime file missing: ' + need);
+// The whole large files are not published: a request for one would bypass the pieces.
+for (const file of files) if (/\.(onnx|wasm)$/.test(file)) problems.push('a whole large file is published: ' + path.relative(dist, file));
 if ((await readFile(path.join(dist, 'CNAME'), 'utf8')).trim() !== new URL(config.origin).hostname) problems.push('CNAME does not match the origin');
 
 let total = 0, largest = { size: 0 };

@@ -2,6 +2,7 @@
 // the fits from core/. The photograph arrives as pixels from the page and never goes anywhere else: this worker makes
 // requests only for the runtime and the model, both on this site's own origin.
 import config from './config.js';
+import { fetchPieces, tidy, STORE, LEGACY } from './store.js';
 import { resample, snapEdges } from '../core/fit.js';
 import { measure } from '../core/measure.js';
 import { lens } from '../core/camera.js';
@@ -11,20 +12,26 @@ let estimator = null, RawImage = null, engine = null, loading = null;
 const photos = new Map();
 const post = (message, transfer) => self.postMessage(message, transfer || []);
 
-// A large file with progress, kept in Cache Storage so a second visit (or a visit without a connection) does not fetch it.
-async function fetchCached(url, onProgress) {
-  let cache = null;
-  try { cache = await caches.open('runtime-' + config.vendor); } catch { /* private mode or no Cache Storage */ }
-  const hit = cache && await cache.match(url);
-  if (hit) return hit.arrayBuffer();
-  const response = await fetch(url);
-  if (!response.ok) throw new Error('HTTP ' + response.status + ' for ' + url);
-  const total = +response.headers.get('content-length') || 0, reader = response.body.getReader(), chunks = [];
-  let loaded = 0;
-  for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); loaded += value.length; onProgress?.(loaded, total); }
-  const blob = new Blob(chunks, { type: 'application/wasm' });
-  if (cache) try { await cache.put(url, new Response(blob, { headers: { 'content-type': 'application/wasm', 'content-length': String(blob.size) } })); } catch { /* quota */ }
-  return blob.arrayBuffer();
+async function openStore() { try { return await caches.open(STORE); } catch { return null; /* no Cache Storage here */ } }
+// Whole files kept by earlier versions of this page (before pieces), so a returning visitor does not download again.
+async function legacyCopies(url) {
+  const found = [];
+  try { for (const name of await caches.keys()) if (LEGACY(name)) found.push({ cache: await caches.open(name), url }); } catch { /* none */ }
+  return found;
+}
+
+// transformers.js reads model files through a cache it is given. This one answers for the weights with the file this
+// worker assembled (at its exact size, so it is read in one pass), and keeps the two small configuration files next to
+// the pieces so the tools also start without a connection. Everything else it asks for is fetched as usual.
+function modelCache(store, weights) {
+  return {
+    async match(key) {
+      const name = String(key).split('/').pop();
+      if (weights.has(name)) { const blob = weights.get(name); return new Response(blob, { headers: { 'content-type': 'application/octet-stream', 'content-length': String(blob.size) } }); }
+      return store ? await store.match(key) || undefined : undefined;
+    },
+    async put(key, response) { if (store) try { await store.put(key, response); } catch { /* storage full: fetched again next time */ } }
+  };
 }
 
 async function webgpu() {
@@ -44,32 +51,57 @@ async function load(want = {}) {
   if (gpu && gpu.f16 && weights.fp16) plans.push({ device: 'webgpu', dtype: 'fp16' });
   plans.push({ device: 'wasm', dtype: weights.fp16 ? 'fp16' : 'q8' });
   if (want.dtype && weights[want.dtype]) for (const plan of plans) plan.dtype = want.dtype;
-  const flavour = plans[0].device === 'webgpu' ? '.asyncify' : '', wasmUrl = config.vendor + 'ort-wasm-simd-threaded' + flavour + '.wasm';
-  const sizes = { runtime: config.wasmBytes[flavour || 'plain'], model: weights[plans[0].dtype].bytes };
-  const progress = { runtime: 0, model: 0 }, report = () => post({ type: 'progress', loaded: progress.runtime + progress.model, total: sizes.runtime + sizes.model });
-  const [T, wasmBinary] = await Promise.all([import(config.vendor + 'transformers.min.js'), fetchCached(wasmUrl, loaded => { progress.runtime = loaded; report(); })]);
-  progress.runtime = sizes.runtime; report();
+  const flavour = plans[0].device === 'webgpu' ? 'asyncify' : 'plain', runtime = config.wasm[flavour];
+  const legacyWasm = config.vendor + 'ort-wasm-simd-threaded' + (flavour === 'plain' ? '' : '.' + flavour) + '.wasm';
+  const legacyModel = dtype => config.modelPath + config.modelId + '/onnx/' + weights[dtype].file;
+
+  // Both files arrive in pieces, each kept on this device as soon as it is complete (store.js). The page shows one
+  // figure for the two; `found` is what an earlier visit had already kept.
+  const store = await openStore(), files = [runtime, weights[plans[0].dtype]];
+  const progress = new Map(), found = new Map();
+  let kept = !!store;
+  const report = () => {
+    // Nothing is said until both files know what this device already has, so a stored model never shows as a download.
+    if (files.some(file => !found.has(file))) return;
+    let loaded = 0, total = 0, before = 0;
+    for (const file of files) { loaded += progress.get(file) || 0; total += file.bytes; before += found.get(file) || 0; }
+    post({ type: 'progress', phase: 'download', loaded, total, found: before, kept });
+  };
+  const bring = async (file, legacyUrl) => {
+    const result = await fetchPieces(file, { store, legacy: await legacyCopies(legacyUrl), onProgress: ({ loaded, kept: still }) => {
+      if (!found.has(file)) found.set(file, loaded);
+      progress.set(file, loaded); kept &&= still; report();
+    } });
+    kept &&= result.kept;
+    return result.blob;
+  };
+  const [T, wasmBlob, firstWeights] = await Promise.all([import(config.vendor + 'transformers.min.js'), bring(runtime, legacyWasm), bring(files[1], legacyModel(plans[0].dtype))]);
+  report();
+  post({ type: 'progress', phase: 'start', kept });
   const { env, pipeline } = T;
   RawImage = T.RawImage;
   env.allowRemoteModels = false; env.allowLocalModels = true; env.localModelPath = config.modelPath;
-  env.useWasmCache = false;
+  env.useWasmCache = false; env.useBrowserCache = false;
+  const assembled = new Map([[weights[plans[0].dtype].file, firstWeights]]);
+  env.useCustomCache = true; env.customCache = modelCache(store, assembled);
   const wasm = env.backends.onnx.wasm;
-  wasm.wasmPaths = { mjs: config.vendor + 'ort-wasm-simd-threaded' + flavour + '.mjs', wasm: wasmUrl };
-  wasm.wasmBinary = wasmBinary; wasm.numThreads = 1; wasm.proxy = false;
+  wasm.wasmPaths = { mjs: config.vendor + 'ort-wasm-simd-threaded' + (flavour === 'plain' ? '' : '.' + flavour) + '.mjs', wasm: legacyWasm };
+  wasm.wasmBinary = await wasmBlob.arrayBuffer(); wasm.numThreads = 1; wasm.proxy = false;
   let failure = null;
   for (const plan of plans) {
     try {
-      sizes.model = weights[plan.dtype].bytes;
-      estimator = await pipeline('depth-estimation', config.modelId, { ...plan, progress_callback: event => {
-        if (event.status === 'progress' && /\.onnx$/.test(event.file || '')) { progress.model = event.loaded || 0; report(); }
-      } });
+      // A fallback with other weights (only when the address asks for it) fetches them the same way.
+      if (!assembled.has(weights[plan.dtype].file)) { files[1] = weights[plan.dtype]; assembled.set(weights[plan.dtype].file, await bring(files[1], legacyModel(plan.dtype))); post({ type: 'progress', phase: 'start', kept }); }
+      estimator = await pipeline('depth-estimation', config.modelId, { ...plan });
       estimator.processor.image_processor.keep_aspect_ratio = false;
       // One tiny run proves the session really works on this device before a photograph depends on it.
       estimator.processor.image_processor.size = { width: 56, height: 56 };
       const { predicted_depth: probe } = await estimator(new RawImage(new Uint8ClampedArray(56 * 56 * 3).fill(128), 56, 56, 3));
       if (!Number.isFinite(probe.data[0])) throw new Error('The network returned no numbers.');
-      engine = plan;
-      progress.model = sizes.model; report();
+      engine = plan; assembled.clear();
+      post({ type: 'progress', phase: 'ready', kept });
+      // Everything is kept in pieces now: drop pieces of earlier models and runtimes, and the earlier whole-file caches.
+      if (kept) tidy([config.modelPath, ...[...Object.values(config.wasm), ...Object.values(weights)].map(file => file.path)], { store, cacheStorage: caches }).catch(() => {});
       return plan;
     } catch (error) {
       failure = error; estimator = null;

@@ -2,7 +2,9 @@
 //   src/ and core/ are copied under assets/<hash>/ (the hash covers every source file, so a release never mixes versions);
 //   the inference runtime comes from node_modules; the model files come from .models/ or, when absent, from Hugging Face
 //   at a pinned revision, and are verified by SHA-256 either way.
-import { readFile, writeFile, mkdir, rm, readdir, copyFile, stat } from 'node:fs/promises';
+//   The large files (the weights, the two WebAssembly runtimes) are published only as pieces, blobs/<sha256>/NNN.bin, which
+//   the page keeps one at a time as they arrive (src/store.js says why).
+import { readFile, writeFile, mkdir, rm, readdir, copyFile, stat, open } from 'node:fs/promises';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
@@ -19,6 +21,8 @@ export const WEIGHTS = {
   q8: { file: 'model_quantized.onnx', bytes: 27258801, sha256: 'fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d' }
 };
 const SHIP = (process.env.SHIP_WEIGHTS || 'fp16').split(',');
+// Piece size: small enough that a piece lost to a reload costs little, large enough that a 50 MB file is a dozen requests.
+export const PIECE = 4 * 1048576;
 
 const walk = async dir => (await Promise.all((await readdir(dir, { withFileTypes: true })).map(entry => entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]))).flat().sort();
 const sha256 = file => new Promise((resolve, reject) => { const hash = createHash('sha256'); createReadStream(file).on('data', chunk => hash.update(chunk)).on('end', () => resolve(hash.digest('hex'))).on('error', reject); });
@@ -28,6 +32,28 @@ async function copy(from, to) { await mkdir(path.dirname(to), { recursive: true 
 async function copyLarge(from, to) {
   const [a, b] = await Promise.all([stat(from), exists(to)]);
   if (!b || a.size !== b.size || a.mtimeMs > b.mtimeMs) await copy(from, to);
+}
+
+// Writes `from` as pieces under blobs/<first 16 hex of its SHA-256>/ (skipped when they are already there) and returns
+// what the page needs to fetch them. The address changes whenever the content does, so a piece is never stale.
+async function pieces(from, sha) {
+  sha ||= await sha256(from);
+  const { size } = await stat(from), path_ = 'blobs/' + sha.slice(0, 16) + '/', dir = path.join(dist, path_), count = Math.ceil(size / PIECE);
+  const sizeOf = i => Math.min(PIECE, size - i * PIECE), name = i => String(i).padStart(3, '0') + '.bin';
+  const present = await Promise.all(Array.from({ length: count }, async (_, i) => (await exists(path.join(dir, name(i))))?.size === sizeOf(i)));
+  if (!present.every(Boolean)) {
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(dir, { recursive: true });
+    const handle = await open(from, 'r');
+    try {
+      for (let i = 0; i < count; i++) {
+        const buffer = Buffer.alloc(sizeOf(i));
+        await handle.read(buffer, 0, buffer.length, i * PIECE);
+        await writeFile(path.join(dir, name(i)), buffer);
+      }
+    } finally { await handle.close(); }
+  }
+  return { path: '/' + path_, bytes: size, piece: PIECE, sha256: sha };
 }
 
 async function weights(name) {
@@ -57,34 +83,38 @@ async function weights(name) {
 
 export async function build({ clean = true } = {}) {
   const started = performance.now();
-  if (clean) for (const entry of await readdir(dist).catch(() => [])) if (!['models', 'vendor'].includes(entry)) await rm(path.join(dist, entry), { recursive: true, force: true });
+  // blobs/ survives a rebuild (pieces are rewritten only when their content changes); everything else is written afresh.
+  if (clean) for (const entry of await readdir(dist).catch(() => [])) if (entry !== 'blobs') await rm(path.join(dist, entry), { recursive: true, force: true });
   await mkdir(dist, { recursive: true });
 
-  // Runtime: transformers.js (bundles the ONNX Runtime JavaScript) and the two WebAssembly builds it can load.
+  // Runtime: transformers.js (bundles the ONNX Runtime JavaScript) and the two WebAssembly builds it can load. The page
+  // hands the WebAssembly to the runtime itself, so the .wasm files are published as pieces only.
   const transformers = JSON.parse(await readFile(path.join(root, 'node_modules/@huggingface/transformers/package.json'), 'utf8')).version;
   const ort = JSON.parse(await readFile(path.join(root, 'node_modules/onnxruntime-web/package.json'), 'utf8')).version;
   const vendor = 'vendor/t' + transformers + '-o' + createHash('sha256').update(ort).digest('hex').slice(0, 8) + '/';
   await copyLarge(path.join(root, 'node_modules/@huggingface/transformers/dist/transformers.min.js'), path.join(dist, vendor, 'transformers.min.js'));
-  for (const flavour of ['.asyncify', '']) for (const ext of ['.mjs', '.wasm'])
-    await copyLarge(path.join(root, 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded' + flavour + ext), path.join(dist, vendor, 'ort-wasm-simd-threaded' + flavour + ext));
+  const wasm = {};
+  for (const flavour of ['.asyncify', '']) {
+    const base = path.join(root, 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded' + flavour);
+    await copyLarge(base + '.mjs', path.join(dist, vendor, 'ort-wasm-simd-threaded' + flavour + '.mjs'));
+    wasm[flavour.slice(1) || 'plain'] = await pieces(base + '.wasm');
+  }
   // Model: two small configuration files kept in this repository, and the weights.
   const modelRoot = 'models/' + MODEL.revision.slice(0, 8) + '/', modelDir = path.join(dist, modelRoot, MODEL.id);
   for (const file of ['config.json', 'preprocessor_config.json']) await copy(path.join(root, 'model', file), path.join(modelDir, file));
   const shipped = {};
-  for (const name of SHIP) {
-    await copyLarge(await weights(name), path.join(modelDir, 'onnx', WEIGHTS[name].file));
-    shipped[name] = { url: '/' + modelRoot + MODEL.id + '/onnx/' + WEIGHTS[name].file, bytes: WEIGHTS[name].bytes };
-  }
-  const wasmBytes = {};
-  for (const flavour of ['.asyncify', '']) wasmBytes[flavour || 'plain'] = (await stat(path.join(dist, vendor, 'ort-wasm-simd-threaded' + flavour + '.wasm'))).size;
+  for (const name of SHIP) shipped[name] = { file: WEIGHTS[name].file, ...await pieces(await weights(name), WEIGHTS[name].sha256) };
+  // Pieces of files this build no longer ships.
+  const keep = new Set([...Object.values(wasm), ...Object.values(shipped)].map(blob => blob.path.split('/')[2]));
+  for (const entry of await readdir(path.join(dist, 'blobs')).catch(() => [])) if (!keep.has(entry)) await rm(path.join(dist, 'blobs', entry), { recursive: true, force: true });
 
   // Sources, under one content hash.
   const sources = [...await walk(path.join(root, 'src')), ...await walk(path.join(root, 'core'))];
   const digest = createHash('sha256');
   for (const file of sources) digest.update(path.relative(root, file).replaceAll('\\', '/')).update(await readFile(file));
-  digest.update(JSON.stringify({ vendor, shipped, MODEL }));
+  digest.update(JSON.stringify({ vendor, shipped, wasm, MODEL }));
   const version = digest.digest('hex').slice(0, 12), assets = 'assets/' + version + '/';
-  const config = { version, origin: ORIGIN, vendor: '/' + vendor, modelId: MODEL.id, modelRevision: MODEL.revision, modelPath: '/' + modelRoot, weights: shipped, wasmBytes, transformers, ort };
+  const config = { version, origin: ORIGIN, vendor: '/' + vendor, modelId: MODEL.id, modelRevision: MODEL.revision, modelPath: '/' + modelRoot, weights: shipped, wasm, transformers, ort };
   const pages = [];
   for (const file of sources) {
     const relative = path.relative(root, file).replaceAll('\\', '/');

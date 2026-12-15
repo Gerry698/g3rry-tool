@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>照片工作台 Photo bench · tool.g3rry.com</title>
   <meta name="description" content="在浏览器里处理你自己的照片：看它会泄露什么、换个光圈看看、量距离、核对拍摄时间。照片不离开设备。 Photo tools that run in your browser: what a photo leaks, another aperture, distances, and time checks. The photo never leaves your device.">
-  <meta name="theme-color" content="#0b0c0e">
+  <meta name="theme-color" content="#101a24">
   <link rel="canonical" href="{{ORIGIN}}/">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="{{ASSETS}}app.css">
@@ -15,14 +15,17 @@
 </head>
 <body>
   <header class="top">
-    <a class="brand" href="#check"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2l4.5 8M22 12h-9M17 20.5L12.5 13M12 22l-4.5-8M2 12h9M7 3.5L11.5 11"/></svg><span data-i18n="brand"></span></a>
+    <a class="brand" href="#check"><span data-i18n="brand"></span><i aria-hidden="true">.</i></a>
     <nav class="tabs" aria-label="Tools">
       <a href="#check" data-tab="check" data-i18n="tab.check"></a>
       <a href="#aperture" data-tab="aperture" data-i18n="tab.aperture"></a>
       <a href="#measure" data-tab="measure" data-i18n="tab.measure"></a>
       <a href="#time" data-tab="time" data-i18n="tab.time"></a>
     </nav>
-    <button id="lang" class="ghost" type="button" aria-label="Language"></button>
+    <div class="aside">
+      <button id="lang" type="button" aria-label="Language"></button>
+      <a class="home" href="https://g3rry.com/" rel="noopener">g3rry.com <span aria-hidden="true">↗</span></a>
+    </div>
   </header>
 
   <main>
@@ -31,7 +34,6 @@
         <canvas id="base"></canvas>
         <canvas id="gl" hidden></canvas>
         <canvas id="overlay"></canvas>
-        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
         <label class="drop" id="drop">
           <input type="file" id="file" accept="image/*,.heic,.heif,.avif,.dng,.cr2,.cr3,.nef,.arw,.raf,.orf,.rw2,.pef,.srw" multiple>
           <strong data-i18n="drop.title"></strong>
@@ -61,8 +63,11 @@
     <section>
       <h2 data-i18n="foot.about.title"></h2>
       <p data-i18n="foot.about.text"></p>
-      <p><a href="https://g3rry.com/" rel="noopener">g3rry.com</a> · <a href="https://github.com/Gerry698/g3rry-tool" rel="noopener" data-i18n="foot.source"></a> · <a href="/licenses.txt" data-i18n="foot.licenses"></a> · <span id="offline" data-i18n="foot.offline.no"></span></p>
     </section>
+    <div class="sign">
+      <a class="wordmark" href="https://g3rry.com/" rel="noopener">Gerry Zhao<i aria-hidden="true">.</i></a>
+      <p><a href="https://github.com/Gerry698/g3rry-tool" rel="noopener" data-i18n="foot.source"></a> · <a href="/licenses.txt" data-i18n="foot.licenses"></a> · <span id="offline" data-i18n="foot.offline.no"></span></p>
+    </div>
   </footer>
 </body>
 </html>

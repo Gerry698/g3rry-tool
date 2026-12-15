@@ -1,6 +1,7 @@
 // Offline support. The application shell (this version's scripts and styles, and the inference runtime's JavaScript) is
-// stored at install; the WebAssembly runtime and the model are stored by the page when a tool first needs them. Nothing
-// is ever sent anywhere: this worker only answers requests for this site's own files.
+// stored at install; the WebAssembly runtime and the model are stored piece by piece by the depth worker when a tool
+// first needs them (store.js), and their requests pass through here untouched. Nothing is ever sent anywhere: this
+// worker only answers requests for this site's own files.
 const VERSION = '{{VERSION}}', SHELL = "{{SHELL}}", NAME = 'shell-' + VERSION;
 
 self.addEventListener('install', event => {
@@ -11,7 +12,7 @@ self.addEventListener('activate', event => {
 });
 self.addEventListener('fetch', event => {
   const { request } = event, url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== location.origin) return;
+  if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/blobs/')) return;
   if (request.mode === 'navigate') {
     // The page itself: fresh when there is a connection, the stored copy when there is not.
     event.respondWith(fetch(request).then(response => {

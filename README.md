@@ -39,7 +39,7 @@ core/      pure functions, shared by the browser and Node: no DOM, no files, no 
   sun.js       NOAA solar position; times at a given altitude
   shadow.js    the sun's altitude from the sun itself or from a shadow, with uncertainty
   zone.js, files.js, camera.js, lidar.js
-src/       the page: vanilla ES modules, no framework, no bundler
+src/       the page: vanilla ES modules, no framework, no bundler; store.js keeps the large files piece by piece
 cli/       Node shell around the core: the golden set, gates, model comparison
 scripts/   build, local preview, release check
 test/      unit tests (node --test)
@@ -57,6 +57,19 @@ npm run check      # verifies the build: policy, references, pinned weights
 
 The build takes the inference runtime from `node_modules` and the weights from `.models/` (or from Hugging Face at a
 pinned revision when absent). Nothing but this repository's own files and those two are published.
+
+The weights and the WebAssembly runtime (73 MB on the GPU path) are published only as 4 MiB pieces under
+`blobs/<sha256>/`, and the page keeps each piece in Cache Storage as soon as it arrives (`src/store.js`). A reload
+mid-download continues from the pieces already kept; after a complete download nothing is fetched again; if the browser
+refuses to keep them, the page says so. Before, both files were fetched whole and saved only once complete, and on a
+phone a reload after the full download fetched them again. Why is not established: desktop Chromium and WebKit saved
+them the moment the download ended. One measured candidate: the host compresses on the fly, so `Content-Length` can be
+the compressed size (45.8 MB for the 49.6 MB weights); transformers.js sizes its buffer from it and copies the whole
+buffer on every chunk past it, which over the live connection under Node came to 321 copies and 14.6 GB of allocation
+before the save (in those two browsers it did not arise: large chunks, or the decoded length). Pieces are saved on
+arrival and read at their exact size, whatever the cause. They are separate files rather than HTTP ranges because the
+same host answers a range request with a slice of the compressed stream. `npm run dev` compresses the same way, logs
+which pieces are fetched, and with `SLOW=<bytes per second>` sends them slowly enough to interrupt.
 
 ## What was measured
 
