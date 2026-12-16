@@ -2,7 +2,7 @@
 // pixels on the long side for the depth network and the fits. Everything stays in this tab's memory.
 import { readMetadata, embeddedPreview } from '../core/exif.js';
 
-export const WORK = 1024;
+export const WORK = 1024, KEEP = 4096;
 let counter = 0;
 
 // A raw file's embedded JPEG preview, turned upright by the raw file's own orientation (the preview is stored as the
@@ -31,6 +31,18 @@ export async function openPhoto(file) {
     if (!bitmap) { const error = new Error('decode'); error.meta = meta; throw error; }
   }
   const { width, height } = bitmap, k = Math.min(1, WORK / Math.max(width, height));
+  // Nothing draws the picture larger than KEEP on its long side (the viewer fits the screen; the blur renderer's texture
+  // is at most 4096), so a larger photograph is kept at that size: a 48-megapixel iPhone photograph is 190 MB decoded,
+  // 50 MB at 4096, and iOS closes a page that holds too much. `width` and `height` stay the original's.
+  if (Math.max(width, height) > KEEP) {
+    const s = KEEP / Math.max(width, height), sw = Math.round(width * s), sh = Math.round(height * s);
+    const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(sw, sh) : Object.assign(document.createElement('canvas'), { width: sw, height: sh });
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, 0, sw, sh);
+    bitmap.close();
+    bitmap = await createImageBitmap(canvas);
+  }
   const w = Math.max(1, Math.round(width * k)), h = Math.max(1, Math.round(height * k));
   const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -46,8 +58,12 @@ export async function openMetadata(file) {
 }
 
 // The bitmap re-encoded from pixels alone, for formats whose container cannot be cleaned in place.
+// The kept bitmap can be smaller than the photograph (KEEP): the original is decoded again for this, at full size.
 export async function reencode(photo, type = 'image/jpeg', quality = .92) {
+  const smaller = !photo.preview && photo.bitmap.width < photo.width;
+  const source = smaller ? await createImageBitmap(new Blob([photo.buffer], { type: photo.type }), { imageOrientation: 'from-image' }) : photo.bitmap;
   const canvas = Object.assign(document.createElement('canvas'), { width: photo.width, height: photo.height });
-  canvas.getContext('2d').drawImage(photo.bitmap, 0, 0);
+  canvas.getContext('2d').drawImage(source, 0, 0, photo.width, photo.height);
+  if (smaller) source.close();
   return new Promise(resolve => canvas.toBlob(resolve, type, quality));
 }

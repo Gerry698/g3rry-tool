@@ -20,7 +20,8 @@ export const WEIGHTS = {
   fp16: { file: 'model_fp16.onnx', bytes: 49642442, sha256: '2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04' },
   q8: { file: 'model_quantized.onnx', bytes: 27258801, sha256: 'fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d' }
 };
-const SHIP = (process.env.SHIP_WEIGHTS || 'fp16').split(',');
+// fp16 everywhere it fits; q8 only for devices where it does not (src/plans.js), fetched only by those.
+const SHIP = (process.env.SHIP_WEIGHTS || 'fp16,q8').split(',');
 // Piece size: small enough that a piece lost to a reload costs little, large enough that a 50 MB file is a dozen requests.
 export const PIECE = 4 * 1048576;
 

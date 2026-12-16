@@ -3,6 +3,7 @@
 // requests only for the runtime and the model, both on this site's own origin.
 import config from './config.js';
 import { fetchPieces, tidy, STORE, LEGACY } from './store.js';
+import { choosePlans, planId } from './plans.js';
 import { resample, snapEdges } from '../core/fit.js';
 import { measure } from '../core/measure.js';
 import { lens } from '../core/camera.js';
@@ -42,15 +43,13 @@ async function webgpu() {
   } catch { return null; }
 }
 
-// `want` is a diagnostic override from the page's address (?device=wasm&dtype=fp16), for comparing engines.
+// `want`: what the page knows (ios, plans that closed the page here before) and diagnostic overrides from its address
+// (?device=wasm&dtype=fp16), for comparing engines.
 async function load(want = {}) {
   const gpu = want.device === 'wasm' ? null : await webgpu(), weights = config.weights;
-  // What to try, best first. On the GPU, half-precision weights need the shader-f16 feature; without it, or without
-  // WebGPU, the same weights run in WebAssembly on the processor (measured: about 1.8 s at 518 px, against 0.1 s on a GPU).
-  const plans = [];
-  if (gpu && gpu.f16 && weights.fp16) plans.push({ device: 'webgpu', dtype: 'fp16' });
-  plans.push({ device: 'wasm', dtype: weights.fp16 ? 'fp16' : 'q8' });
-  if (want.dtype && weights[want.dtype]) for (const plan of plans) plan.dtype = want.dtype;
+  // What to try, best first (plans.js). On the processor the network takes about 1.8 s at 518 px, on a GPU 0.1 s.
+  const plans = choosePlans(gpu, weights, want);
+  if (!plans.length) throw new Error('crashes');
   const flavour = plans[0].device === 'webgpu' ? 'asyncify' : 'plain', runtime = config.wasm[flavour];
   const legacyWasm = config.vendor + 'ort-wasm-simd-threaded' + (flavour === 'plain' ? '' : '.' + flavour) + '.wasm';
   const legacyModel = dtype => config.modelPath + config.modelId + '/onnx/' + weights[dtype].file;
@@ -77,7 +76,6 @@ async function load(want = {}) {
   };
   const [T, wasmBlob, firstWeights] = await Promise.all([import(config.vendor + 'transformers.min.js'), bring(runtime, legacyWasm), bring(files[1], legacyModel(plans[0].dtype))]);
   report();
-  post({ type: 'progress', phase: 'start', kept });
   const { env, pipeline } = T;
   RawImage = T.RawImage;
   env.allowRemoteModels = false; env.allowLocalModels = true; env.localModelPath = config.modelPath;
@@ -90,16 +88,20 @@ async function load(want = {}) {
   let failure = null;
   for (const plan of plans) {
     try {
-      // A fallback with other weights (only when the address asks for it) fetches them the same way.
-      if (!assembled.has(weights[plan.dtype].file)) { files[1] = weights[plan.dtype]; assembled.set(weights[plan.dtype].file, await bring(files[1], legacyModel(plan.dtype))); post({ type: 'progress', phase: 'start', kept }); }
+      // A fallback with other weights fetches them the same way.
+      if (!assembled.has(weights[plan.dtype].file)) { files[1] = weights[plan.dtype]; assembled.set(weights[plan.dtype].file, await bring(files[1], legacyModel(plan.dtype))); }
+      // From here until the first photograph's depth is back, the page keeps a note of the plan (depth.js): if the
+      // browser closes the page meanwhile, the next visit does not try this plan again.
+      post({ type: 'progress', phase: 'start', kept, plan: planId(plan) });
       estimator = await pipeline('depth-estimation', config.modelId, { ...plan });
       estimator.processor.image_processor.keep_aspect_ratio = false;
       // One tiny run proves the session really works on this device before a photograph depends on it.
       estimator.processor.image_processor.size = { width: 56, height: 56 };
       const { predicted_depth: probe } = await estimator(new RawImage(new Uint8ClampedArray(56 * 56 * 3).fill(128), 56, 56, 3));
       if (!Number.isFinite(probe.data[0])) throw new Error('The network returned no numbers.');
-      engine = plan; assembled.clear();
-      post({ type: 'progress', phase: 'ready', kept });
+      // The runtime is compiled and the weights are in the session: nothing else needs the copies.
+      engine = plan; assembled.clear(); wasm.wasmBinary = undefined;
+      post({ type: 'progress', phase: 'ready', kept, plan: planId(plan) });
       // Everything is kept in pieces now: drop pieces of earlier models and runtimes, and the earlier whole-file caches.
       if (kept) tidy([config.modelPath, ...[...Object.values(config.wasm), ...Object.values(weights)].map(file => file.path)], { store, cacheStorage: caches }).catch(() => {});
       return plan;

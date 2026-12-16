@@ -222,7 +222,7 @@ export default {
           const info = await app.withModel(() => depthFor(photo));
           if (app.photo !== photo) return;
           state.ready = true;
-          if (alive) { app.say(t('depth.ready', { device: info.device === 'webgpu' ? 'WebGPU' : 'WebAssembly', ms: info.ms })); render(); if (state.actions.length) refit(); }
+          if (alive) { app.say(t('depth.ready', { device: info.device === 'webgpu' ? 'WebGPU' : 'WebAssembly', ms: info.ms }) + (info.dtype === 'q8' ? ' ' + t('model.lite') : '')); render(); if (state.actions.length) refit(); }
         } catch (error) { console.error(error); if (alive) app.say(t('depth.failed') + ' ' + String(error.message).slice(0, 160), true); }
       })();
     }

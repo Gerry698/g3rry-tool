@@ -3,7 +3,7 @@
 import { Viewer } from './viewer.js';
 import { openPhoto } from './photo.js';
 import { t, translate, language, setLanguage, onLanguage } from './ui.js';
-import { onProgress } from './depth.js';
+import { onProgress, lastCrash } from './depth.js';
 import check from './tools/check.js';
 import aperture from './tools/aperture.js';
 import measure from './tools/measure.js';
@@ -31,7 +31,7 @@ const app = {
       if (phase === 'download') {
         app.progress(total ? loaded / total : 0);
         app.say(t(found > 0 && found < total ? 'model.resuming' : 'model.loading', { mb: mb(loaded), total: mb(total), found: mb(found) }) + warn, !!warn);
-      } else if (phase === 'start') { app.progress(null); app.say(t('model.starting') + warn, !!warn); }
+      } else if (phase === 'start') { app.progress(null); app.say(t(lastCrash() ? 'model.crashed' : 'model.starting') + warn, !!warn); }
       else if (phase === 'ready') offline(kept ? 'foot.offline.model' : 'foot.offline.unkept');
     });
     try { return await work(); } finally { stop(); app.progress(null); }

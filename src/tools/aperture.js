@@ -179,7 +179,7 @@ export default {
         renderer.setPhoto(photo.bitmap);
         renderer.setDepth(depth.inv, depth.width, depth.height);
         viewer.useGL(true);
-        app.say(t('depth.done', { device: info.device === 'webgpu' ? 'WebGPU' : 'WebAssembly', ms: info.ms, passes: PASSES }));
+        app.say(t('depth.done', { device: info.device === 'webgpu' ? 'WebGPU' : 'WebAssembly', ms: info.ms, passes: PASSES }) + (info.dtype === 'q8' ? ' ' + t('model.lite') : ''));
         refresh();
       } catch (error) {
         if (error.superseded || app.photo !== photo) return;

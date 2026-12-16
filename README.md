@@ -39,7 +39,8 @@ core/      pure functions, shared by the browser and Node: no DOM, no files, no 
   sun.js       NOAA solar position; times at a given altitude
   shadow.js    the sun's altitude from the sun itself or from a shadow, with uncertainty
   zone.js, files.js, camera.js, lidar.js
-src/       the page: vanilla ES modules, no framework, no bundler; store.js keeps the large files piece by piece
+src/       the page: vanilla ES modules, no framework, no bundler; store.js keeps the large files piece by piece,
+          plans.js picks how the network runs on this device
 cli/       Node shell around the core: the golden set, gates, model comparison
 scripts/   build, local preview, release check
 test/      unit tests (node --test)
@@ -71,6 +72,19 @@ arrival and read at their exact size, whatever the cause. They are separate file
 same host answers a range request with a slice of the compressed stream. `npm run dev` compresses the same way, logs
 which pieces are fetched, and with `SLOW=<bytes per second>` sends them slowly enough to interrupt.
 
+On iOS the download then held, but Safari closed the page while the network was starting, reloaded it, and after a
+few times showed "A problem repeatedly occurred": iOS ends a page that uses too much memory (about 1.5 GB, less on
+older iPhones), with no error the page can see. Peak memory of WebKit's web process (Playwright's WebKit on Windows,
+the engine of every iOS browser, measured from start to a running session): empty page 76 MB, compiling the
+WebAssembly runtime 264 MB (the larger one the GPU path needs: 393 MB), the processor with fp16 weights 760-875 MB, with
+the 8-bit weights 610 MB; ONNX Runtime's memory options (arena, memory pattern, prepacking, graph optimisation) moved
+none of these beyond run-to-run noise. So (`src/plans.js`): on iOS the network starts on the processor; while it
+starts, the page keeps a note of the plan in localStorage, which a normal leave or reload removes and a crash leaves
+behind (it survived the web process being killed 10 ms after the write); a plan that closed the page is not tried
+again on that device for a month, the next lighter one is, and when none is left the page says so instead of closing
+again. Photographs larger than 4096 px are kept at 4096 (a 48-megapixel one is 190 MB decoded); a clean copy that has
+to be re-encoded decodes the original again at full size.
+
 ## What was measured
 
 These need the photographs of g3rry.com checked out next to this repository (`../g3rry.com`, or wherever `G3RRY_SITE` points);
@@ -80,7 +94,8 @@ the photographs themselves are not part of this repository.
   to the depth files the site ships. Any change to `core/fit.js` must keep this.
 - `node cli/models.mjs` — half-precision weights against full precision on the same 18: relative depth correlates at
   1.00000 (lowest 0.99997), metric depth after the fit differs by a median 0.08% (worst photograph 0.36%). The 8-bit
-  quantised weights differ by a median 1.1% (worst photograph 10.7%; 50% at the smaller input), so they are not shipped.
+  quantised weights differ by a median 1.1% (worst photograph 10.7%; 50% at the smaller input), so they are used only
+  where the full weights do not fit in memory, and the page says so.
   In Chrome on the development machine, at 518 px: WebGPU fp16 about 0.09 s, WebAssembly fp16 1.8 s, WebAssembly q8 1.3 s.
 - `node cli/gate-time.mjs` — from the sun in one photograph (its centre found automatically, the horizon from the scene
   model) the time tool finds 20:18:15 where the site's hand analysis says 20:17, and a camera clock 51.5 minutes behind
