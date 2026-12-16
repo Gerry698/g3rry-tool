@@ -39,7 +39,7 @@ const files = await walk(dist);
 for (const file of files.filter(f => f.includes(path.sep + 'assets' + path.sep) && f.endsWith('.js'))) {
   const text = await readFile(file, 'utf8'), name = path.relative(dist, file);
   // http://ns.adobe.com/... is the XMP namespace marker looked for inside JPEG files: an identifier, never fetched.
-  for (const [url] of text.matchAll(/https?:\/\/[^\s'"`)]+/g)) if (!/^https:\/\/(tool\.g3rry\.com|g3rry\.com|github\.com\/Gerry698)|^http:\/\/ns\.adobe\.com\//.test(url) && !name.endsWith('strings.js')) problems.push(name + ' names another origin: ' + url);
+  for (const [url] of text.matchAll(/https?:\/\/[^\s'"`)]+/g)) if (!/^https:\/\/(tools\.g3rry\.com|g3rry\.com|github\.com\/Gerry698)|^http:\/\/ns\.adobe\.com\//.test(url) && !name.endsWith('strings.js')) problems.push(name + ' names another origin: ' + url);
   if (/\beval\(|new Function\(/.test(text)) problems.push(name + ' uses eval');
 }
 ok.push('no script of ours names another origin');

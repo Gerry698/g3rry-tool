@@ -1,4 +1,4 @@
-# tool.g3rry.com
+# tools.g3rry.com
 
 Photo tools that run entirely in the browser. A photograph is read with the File API, processed in the tab, and never
 uploaded: the site has no server that could receive one, and the page's Content-Security-Policy (`connect-src 'self'`)

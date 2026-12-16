@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), dist = path.join(root, 'dist');
-const ORIGIN = 'https://tool.g3rry.com';
+const ORIGIN = 'https://tools.g3rry.com';
 const MODEL = { id: 'onnx-community/depth-anything-v2-small', revision: '4472b7362082ad9968fee890ca0f1e5aca36b93d' };
 // The network precisions the site ships. `file` is the name inside the model's onnx/ directory.
 export const WEIGHTS = {

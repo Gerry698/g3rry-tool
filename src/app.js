@@ -54,7 +54,7 @@ function show(name) {
   app.say('');
   panel.replaceChildren();
   tools[name].enter(app);
-  document.title = t('tab.' + name) + ' · ' + t('brand') + ' · tool.g3rry.com';
+  document.title = t('tab.' + name) + ' · ' + t('brand') + ' · tools.g3rry.com';
 }
 
 // Camera raw files: browsers (except Safari, for some) cannot decode their pictures, and often give them no type.

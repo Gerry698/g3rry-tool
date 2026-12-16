@@ -1,4 +1,4 @@
-tool.g3rry.com: third-party components
+tools.g3rry.com: third-party components
 
 Depth Anything V2 Small (model weights)
   https://huggingface.co/onnx-community/depth-anything-v2-small

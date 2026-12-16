@@ -132,7 +132,7 @@ const handlers = {
 };
 
 function exportScene() {
-  const scene = { version: 1, generator: 'tool.g3rry.com measure', focal35: state.focal35, far: state.result ? Math.round(state.result.far) : undefined,
+  const scene = { version: 1, generator: 'tools.g3rry.com measure', focal35: state.focal35, far: state.result ? Math.round(state.result.far) : undefined,
     ground: (state.actions.find(a => a.type === 'ground') || null) && (({ horizon, height }) => ({ horizon, height }))(state.actions.find(a => a.type === 'ground')),
     anchors: state.actions.filter(a => a.type !== 'ground').map(a => a.type === 'size' ? { line: [a.a, a.b], size: a.size, z: +distanceFromSize(lens(state.focal35, app.photo.work.width, app.photo.work.height), a.a, a.b, a.size).toFixed(2), what: a.preset } : a.type === 'distance' ? { at: a.at, z: a.z } : { at: a.at, sky: true }),
     depthPng: 'value / 65535 maps linearly onto log distance between near and far (metres along the optical axis)' };
